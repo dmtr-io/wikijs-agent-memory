@@ -1,0 +1,30 @@
+# Build and dependencies
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+
+# Local secrets and environment overrides
+.env
+.env.*
+secrets/
+*.token
+*.pem
+*.key
+*.db
+*.sqlite
+*.sqlite3
+
+# Local memory, page backups and action history — never publish
+tasks/
+backups/
+history/
+logs/
+state/
+audit/
+tmp/
+.tmp/
+*.log
+*.jsonl
+*.bak
+*.bak-*

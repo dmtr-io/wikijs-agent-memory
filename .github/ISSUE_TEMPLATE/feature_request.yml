@@ -1,0 +1,45 @@
+name: Предложение
+description: Новый инструмент, улучшение транспорта, интеграции или документации
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Проблема
+      description: Что сегодня неудобно, чего не хватает или что рискованно?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Предложение
+      description: Как должно выглядеть поведение и какие аргументы/инструменты нужны?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Область
+      options:
+        - инструменты чтения и поиск
+        - инструменты записи и откат
+        - память задач
+        - HTTP-транспорт и авторизация
+        - установка в DSH и автозапуск
+        - документация и тесты
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Альтернативы и компромиссы
+      description: Какие есть обходные пути и влияние на безопасность/границы записи?
+    validations:
+      required: false
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Подтверждение
+      options:
+        - label: В примерах нет реальных токенов, персональных данных и содержимого моей вики
+          required: true

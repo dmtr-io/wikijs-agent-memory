@@ -1,0 +1,71 @@
+name: Сообщение об ошибке
+description: Инструмент, транспорт или установка работают не так, как описано
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Не вставляйте реальные токены, пароли, внутренние адреса, личные пути и содержимое своей вики.**
+        Используйте синтетические примеры и вырезанные логи без секретов.
+        Для проблем безопасности см. SECURITY.md и сообщайте приватно.
+  - type: input
+    id: mcp-version
+    attributes:
+      label: Версия wikijs-agent-memory
+      description: Из `wiki_status` или `node dist/cli.js --version`
+      placeholder: "например, 2.2.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: ОС и Node.js
+      placeholder: "Windows 11, Node.js 24.15.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Транспорт
+      options:
+        - stdio
+        - Streamable HTTP
+        - не знаю
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Режим
+      options:
+        - только чтение (WIKIJS_WRITE не задан)
+        - чтение и запись (WIKIJS_WRITE=1)
+        - не знаю
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      placeholder: "1. Настроить ...\n2. Вызвать инструмент ... с синтетическими аргументами\n3. Увидеть ..."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Фактическое поведение и логи без секретов
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Подтверждение
+      options:
+        - label: В отчёте нет реальных токенов, личных данных и содержимого моей вики
+          required: true

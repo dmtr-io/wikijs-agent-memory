@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Уязвимость безопасности
+    url: https://github.com/dmtr-io/wikijs-agent-memory/security/advisories/new
+    about: Сообщайте приватно, не в публичном issue. Не прикладывайте реальные токены и данные вики.
+  - name: Документация
+    url: https://github.com/dmtr-io/wikijs-agent-memory/blob/main/README.md
+    about: Установка, инструменты, HTTP-транспорт, автозапуск и модель безопасности.

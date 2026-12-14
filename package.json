@@ -1,0 +1,59 @@
+{
+  "name": "wikijs-agent-memory",
+  "version": "2.2.0",
+  "private": true,
+  "description": "MCP server for Wiki.js (GraphQL): read-only tools plus opt-in writes, long-term agent memory, task memory and defect backlog over stdio or Streamable HTTP.",
+  "license": "MIT",
+  "author": "dmtr-io",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "wikijs",
+    "wiki",
+    "agent-memory",
+    "ai-agents",
+    "task-memory",
+    "nodejs"
+  ],
+  "homepage": "https://github.com/dmtr-io/wikijs-agent-memory#readme",
+  "bugs": {
+    "url": "https://github.com/dmtr-io/wikijs-agent-memory/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dmtr-io/wikijs-agent-memory.git"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "wikijs-agent-memory": "dist/cli.js",
+    "wikijs-agent-memory-server": "dist/index.js",
+    "wikijs-agent-memory-http": "dist/http.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "http": "node dist/http.js",
+    "http-token": "node dist/cli.js http-token",
+    "doctor": "npm run build && node dist/cli.js doctor",
+    "setup": "npm run build && node dist/cli.js setup",
+    "install:dsh": "node dist/cli.js install",
+    "uninstall:dsh": "node dist/cli.js uninstall",
+    "secure": "node dist/cli.js secure",
+    "bench": "node scripts/bench.mjs",
+    "test": "npm run build && node --test test/unit.test.mjs test/setup.test.mjs test/http.test.mjs test/protocol.test.mjs test/live.test.mjs",
+    "test:live": "npm run build && node --test test/live.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
