@@ -53,11 +53,17 @@ export function describeSid(sid: string): string {
 }
 
 function runPowerShell(script: string, file: string): string {
+  // Дочерний Windows PowerShell 5.1 должен собрать свой PSModulePath: унаследованный
+  // путь от PowerShell 7 ломает автозагрузку Microsoft.PowerShell.Security (Get-Acl/Set-Acl).
+  const env: NodeJS.ProcessEnv = { ...process.env, WIKI_MCP_ACL_FILE: file };
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === 'PSMODULEPATH') delete env[key];
+  }
   return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
     encoding: 'utf8',
     windowsHide: true,
     timeout: 20_000,
-    env: { ...process.env, WIKI_MCP_ACL_FILE: file },
+    env,
   });
 }
 

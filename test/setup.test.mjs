@@ -252,7 +252,8 @@ test('hardenFile: повторный вызов на уже ужесточённ
   fs.writeFileSync(file, 'placeholder');
   try {
     execFileSync('icacls', [file, '/grant', '*S-1-1-0:(R)'], { windowsHide: true });
-    assert.ok(inspectFileSecurity(file).broadSids.length > 0, 'исходный файл должен быть читаем Everyone');
+    const initial = inspectFileSecurity(file);
+    assert.ok(initial.broadSids.length > 0, `исходный файл должен быть читаем Everyone: ${JSON.stringify(initial)}`);
 
     const first = hardenFile(file);
     assert.equal(first.changed, true);
