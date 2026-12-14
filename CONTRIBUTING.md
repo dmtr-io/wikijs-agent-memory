@@ -2,6 +2,8 @@
 
 Спасибо за интерес к проекту. `wikijs-agent-memory` — MCP-сервер для Wiki.js на Node.js и TypeScript: читает страницы через GraphQL, по явному разрешению пишет и хранит память задач, работает по stdio или Streamable HTTP.
 
+Если вы используете AI-ассистента, сначала дайте ему [AGENTS.md](AGENTS.md): там команды, карта кода, инварианты безопасности и определение готовности.
+
 [Русский](CONTRIBUTING.md) · [English](CONTRIBUTING.en.md)
 
 ## Подготовка

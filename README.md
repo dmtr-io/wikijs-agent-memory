@@ -504,7 +504,7 @@ CI: GitHub Actions, job `tests` на `windows-latest` с Node.js 24 (`npm ci`, `
 
 ## Документация
 
-[SECURITY.md](SECURITY.md) · [docs/threat-model.md](docs/threat-model.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [CHANGELOG.md](CHANGELOG.md)
+[SECURITY.md](SECURITY.md) · [docs/threat-model.md](docs/threat-model.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [AGENTS.md](AGENTS.md) · [CHANGELOG.md](CHANGELOG.md)
 
 ## Вклад
 

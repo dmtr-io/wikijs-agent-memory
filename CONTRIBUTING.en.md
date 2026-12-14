@@ -2,6 +2,8 @@
 
 Thanks for your interest in `wikijs-agent-memory`, a Node.js/TypeScript MCP server for Wiki.js. It reads pages through GraphQL, can write and keep task memory only when explicitly enabled, and supports stdio and Streamable HTTP transports.
 
+If you use an AI assistant, give it [AGENTS.md](AGENTS.md) first: it contains the commands, source map, security invariants and definition of done.
+
 [Русский](CONTRIBUTING.md) · English
 
 ## Setup
