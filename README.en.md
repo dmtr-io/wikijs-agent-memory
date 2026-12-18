@@ -6,37 +6,20 @@ English · [Русский](README.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node.js 24+](https://img.shields.io/badge/node-24%2B-blue.svg)](package.json)
 
-An MCP server for Wiki.js over its GraphQL API: search, read, create and edit markdown pages, inspect page history and keep task memory. It is read-only by default; write tools and task memory are enabled explicitly with `WIKIJS_WRITE=1`.
+`wikijs-agent-memory` gives an agent access to Wiki.js over GraphQL. It searches and reads pages and, when writes are enabled, can create, edit, move and restore them, keep notes, track tasks and maintain a defect backlog.
 
-Transports: `stdio` for a local client and Streamable HTTP at `/mcp` with bearer authentication for multiple devices on a local network. This is not an official Wiki.js product.
+Read-only by default. Writes are enabled with `WIKIJS_WRITE=1` and are limited to the namespaces in `WIKIJS_WRITE_PREFIX` (`Память` by default). The server runs over stdio or Streamable HTTP (`/mcp`) with a separate bearer token. There is no built-in TLS, so HTTP with writes is only for a trusted network or behind an HTTPS proxy. This is not an official Wiki.js product and does not replace wiki permissions, backups or token management.
 
-> **Status: 2.2.0.** The project works with Wiki.js through GraphQL and does not replace wiki permissions, backups or token management. The built-in HTTP transport has no TLS; with writes enabled, use it only on a trusted network or behind an HTTPS reverse proxy.
+## Quick start
 
-## Features
-
-- 12 read-only tools: page tree, search, page and section reads, tags, links, related pages, audit, history and diff.
-- Opt-in write mode: create, update, append, move, delete with a backup and restore the text of a saved version.
-- Task memory stored in Wiki.js pages with leases and statuses.
-- Works as long-term agent memory: notes, journal, tasks and defect backlog in the wiki, with call examples in “Using it as agent memory”.
-- MCP resources (`wikijs://tree`, `wikijs://page/{path}`), path completion and prompts.
-- Streamable HTTP with a separate bearer token, request size limits and session cleanup.
-- Every GraphQL statement is embedded in source; there is no arbitrary GraphQL execution or file upload.
-- Optional DSH installation helpers and Windows Task Scheduler autostart of the HTTP server with no visible console.
-
-## Requirements
-
-- Node.js 24 or newer.
-- A Wiki.js instance with a reachable GraphQL API and a token allowed to read pages (and to write where write tools are used).
-- Windows is needed for DSH profile installation, ACL helpers and Windows autostart. The server and HTTP transport themselves are Node.js.
-
-## Installation
+You need Node.js 24 or newer and a Wiki.js instance with a reachable GraphQL API. The token must be allowed to read pages and, for writes, have the required permissions in the wiki. Installing into DSH, the ACL helpers and Windows autostart only work on Windows; the server and HTTP transport themselves are plain Node.js.
 
 ```powershell
 npm ci
 npm run build
 ```
 
-Provide the Wiki.js token through `WIKIJS_TOKEN` or a file. The default token paths are under `~/.wikijs-agent-memory/` (`%USERPROFILE%\.wikijs-agent-memory\` on Windows); override them with `WIKIJS_TOKEN_FILE` and `WIKIJS_HTTP_TOKEN_FILE`. The token file is re-read for every request, so rotation is picked up without restarting a stdio server.
+Put the token in `~/.wikijs-agent-memory/token` (`%USERPROFILE%\.wikijs-agent-memory\token` on Windows), or pass its value in `WIKIJS_TOKEN`. Set `WIKIJS_TOKEN_FILE` to use a different path. The file is re-read on every request, so a new token takes effect without restarting a stdio server.
 
 ```powershell
 $env:WIKIJS_URL = 'https://wiki.example.com/graphql'
@@ -44,97 +27,73 @@ $env:WIKIJS_TOKEN_FILE = "$HOME\.wikijs-agent-memory\token"
 npm start
 ```
 
-`WIKIJS_URL` accepts either a full GraphQL endpoint or a wiki base URL (the server appends `/graphql`). The default is `http://localhost:3000/graphql`.
+`WIKIJS_URL` accepts either the full GraphQL endpoint or the wiki's base URL; the server adds `/graphql` when needed. The default is `http://localhost:3000/graphql`.
 
 ## Read-only tools
 
-| Tool | Arguments | Purpose |
+| Tool | Arguments | What it does |
 |---|---|---|
 | `wiki_tree` | `root?` | Hierarchy of published pages with exact paths. |
-| `wiki_search` | `query`, `limit?`, `offset?`, `root?` | Search titles, paths, descriptions, tags and content. Supports quoted phrases, `OR`/`\|`, `-exclude`, `tag:` and `path:` filters, BM25 ranking, spelling suggestions and synonyms. |
-| `wiki_read` | `path` or `id`, `max_chars?`, `offset?`, `section?`, `outline?` | Markdown of a page or section, paginated by offset; the outline is always available in `structuredContent.outline`. |
-| `wiki_read_many` | `paths`, `max_chars?` | Up to 20 pages per call; a failure on one page does not cancel the others. |
+| `wiki_search` | `query`, `limit?`, `offset?`, `root?` | Searches titles, paths, descriptions, tags and content. Supports quoted phrases, `OR` and `\|`, `-exclude`, and the `tag:` and `path:` filters. BM25 ranking, spelling hints and synonyms. |
+| `wiki_read` | `path` or `id`, `max_chars?`, `offset?`, `section?`, `outline?` | Markdown of a page or section, paginated by offset. The outline is always available in `structuredContent.outline`. |
+| `wiki_read_many` | `paths`, `max_chars?` | Up to 20 pages per call. A failure on one page does not cancel the rest. |
 | `wiki_recent` | `limit?`, `since?`, `root?` | Recently updated pages. |
-| `wiki_tags` | `tag?`, `root?` | Tags with page counts or pages carrying a tag. |
-| `wiki_links` | `path` or `id` | Outgoing and incoming links; code blocks, images and anchors are not links. |
+| `wiki_tags` | `tag?`, `root?` | Tags with page counts, or pages carrying a given tag. |
+| `wiki_links` | `path` or `id` | Outgoing and incoming links. Code blocks, images and anchors do not count as links. |
 | `wiki_related` | `path` or `id`, `limit?` | Related pages by links, shared tags and section. |
-| `wiki_status` | — | Version, locale, wiki reachability, cache/index state and write mode. |
+| `wiki_status` | — | Version, locale, wiki availability, cache and index state, write mode. |
 | `wiki_audit` | `stale_days?`, `root?` | Broken links, orphans, untagged, stale and empty pages, duplicate titles. |
 | `wiki_history` | `path` or `id`, `limit?`, `page?` | Saved page versions from Wiki.js. |
-| `wiki_diff` | `path` or `id`, `from?`, `to?`, `context?`, `max_lines?` | Unified line diff between versions or against current text. |
+| `wiki_diff` | `path` or `id`, `from?`, `to?`, `context?`, `max_lines?` | Line-by-line unified diff between versions or against the current text. |
 
-Every tool advertises `outputSchema` and returns `structuredContent` alongside a text representation. An optional `locale` argument reads another Wiki.js locale; each locale keeps its own cache and index file.
+Every tool declares an `outputSchema` and returns `structuredContent` alongside the text. The optional `locale` argument reads another Wiki.js locale; each locale has its own cache and index file.
 
-### Search examples
+### Search tips
 
-| Feature | Example | Meaning |
-|---|---|---|
-| Words | `backup restore` | All significant words are required; stop words are ignored. |
-| Exact phrase | `"restore database"` | Consecutive words without stemming. |
-| Alternatives | `backup OR restore` | Any alternative is enough. |
-| Exclusion | `backup -postgresql` | Pages containing the word are excluded. |
-| Tag | `tag:docs backup` | Exact tag, case-insensitive; multiple `tag:` filters are all required. |
-| Path | `path:docs/guide backup` | Published path prefix. |
+- Multiple words such as `backup restore` are all required, except stop words, which are dropped.
+- A quoted phrase (`"restore database"`) is matched verbatim, without stemming.
+- `backup OR restore` accepts either term; `backup -postgresql` excludes pages containing `postgresql`.
+- `tag:docs backup` matches a whole tag case-insensitively (with several `tag:` filters, all must match); `path:docs/guide backup` filters by published path prefix.
 
 ## MCP resources and prompts
 
-- `wikijs://tree` — published page tree as markdown.
-- `wikijs://page/{path}` — page markdown; the path is encoded as one segment with `encodeURIComponent`.
-- `path` completion returns up to 20 published paths.
-- Prompts: `wiki_answer(question)`, `wiki_summary(path)`, `wiki_compare(first, second, focus?)`. Prompts do not read the wiki themselves; they only produce instructions for the client.
+- `wikijs://tree` — the published page tree as Markdown.
+- `wikijs://page/{path}` — page Markdown; the path is encoded as a single segment with `encodeURIComponent`.
+- Path completion returns up to 20 published paths.
+- Prompts `wiki_answer(question)`, `wiki_summary(path)`, `wiki_compare(first, second, focus?)` do not read the wiki themselves; they only build instructions for the client.
 
-## Write mode and task memory
+## Write mode and tasks
 
-Without `WIKIJS_WRITE=1` no write tools are registered. With `WIKIJS_WRITE=1` there are 11 more tools, 23 in total:
+Without `WIKIJS_WRITE=1`, no write tools are registered. With it, eleven tools are added to the twelve read-only ones, for 23 in total.
 
 | Tool | Arguments | What it does |
 |---|---|---|
 | `wiki_create` | `path`, `title`, `content`, `locale?`, `description?`, `tags?`, `publish?` | Creates a page only inside allowed namespaces. It is a draft by default; `publish=true` publishes it. Never overwrites an existing page. |
-| `wiki_update` | `path`, `expected_updated_at`, `locale?`, `title?`, `content?`, `description?`, `tags?`, `publish?` | Changes title, full text, description, full tag list or publication state. Path and locale are unchanged. |
+| `wiki_update` | `path`, `expected_updated_at`, `locale?`, `title?`, `content?`, `description?`, `tags?`, `publish?` | Changes the title, full text, description, full tag list or publication state. Path and locale stay as they are. |
 | `wiki_append` | `path`, `text`, `locale?`, `separator?`, `expected_updated_at?` | Appends text to the end while keeping metadata and publication state. |
-| `wiki_move` | `path`, `new_path`, `expected_updated_at`, `locale?`, `new_locale?` | Moves a page or renames its path through `pages.move`. Change the title separately with `wiki_update`. |
-| `wiki_delete` | `path`, `expected_updated_at`, `confirm: true`, `locale?` | Deletes through `pages.delete` only with an exact `expected_updated_at` and explicit confirmation. Irreversible on the wiki side; a local backup is saved first. |
-| `wiki_restore` | `path`, `version_id`, `expected_updated_at`, `locale?` | Restores only the markdown text of a saved version while keeping current title, description, tags and publication state. |
-| `wiki_task_create` | `title`, `body?`, `priority?`, `depends_on?`, `links?`, `slug?`, `locale?` | Creates a published task page with front matter. |
-| `wiki_task_list` | `status?`, `priority?`, `limit?`, `locale?` | Lists tasks ordered by status, priority and date. |
-| `wiki_task_claim` | `id`, `owner`, `lease_minutes?` | Claims a task: `in_progress`, owner and lease. |
-| `wiki_task_update` | `id`, `status?`, `priority?`, `owner?`, `lease_minutes?`, `body?`, `append_note?`, `expected_updated_at?`, `locale?` | Updates task fields and appends notes. |
-| `wiki_task_complete` | `id`, `owner?`, `result?`, `locale?` | Completes a task, clears the lease and appends the result. |
+| `wiki_move` | `path`, `new_path`, `expected_updated_at`, `locale?`, `new_locale?` | Moves a page or renames its path through `pages.move`. The title is changed separately with `wiki_update`. |
+| `wiki_delete` | `path`, `expected_updated_at`, `confirm: true`, `locale?` | Deletes a page through `pages.delete`, only when `expected_updated_at` is exact and confirmation is explicit. Deletion is irreversible on the wiki side; a local backup is saved first. |
+| `wiki_restore` | `path`, `version_id`, `expected_updated_at`, `locale?` | Restores only the Markdown text of a version from history. Title, description, tags and publication state stay current. |
+| `wiki_task_create` | `title`, `body?`, `priority?`, `depends_on?`, `links?`, `slug?`, `locale?` | Creates a published task with front matter. |
+| `wiki_task_list` | `status?`, `priority?`, `limit?`, `locale?` | Lists tasks, sorted by status, priority and date. |
+| `wiki_task_claim` | `id`, `owner`, `lease_minutes?` | Takes a task: sets `in_progress`, records the owner and a lease. |
+| `wiki_task_update` | `id`, `status?`, `priority?`, `owner?`, `lease_minutes?`, `body?`, `append_note?`, `expected_updated_at?`, `locale?` | Changes task fields and appends notes. |
+| `wiki_task_complete` | `id`, `owner?`, `result?`, `locale?` | Completes a task, releases the lease and appends the result. |
 
-Write boundaries:
+### What to know about writes
 
-- Paths are normalised; `..`, backslashes and empty segments are rejected.
-- Create, update, move and delete are allowed only inside `WIKIJS_WRITE_PREFIX` namespaces (default `Память`). `wiki_move` validates both source and destination.
-- `wiki_update`, `wiki_move`, `wiki_delete`, `wiki_restore` require a fresh `expected_updated_at`; on conflict nothing is written.
-- Before every change (`update`, `append`, `move`, `restore`, `delete`, task changes) a `.md` + `.json` backup is written to `WIKIJS_BACKUP_DIR` (`backups/` in the package by default). No-op and failed calls do not create backups.
-- `wiki_delete` is the only irreversible wiki-side operation; recovery is manual from the local backup.
-- `wiki_restore` does not call upstream `pages.restore`: in the tested Wiki.js version it restored stale metadata and wiped current tags. The tool reads the saved text and writes it through `pages.update`, preserving current metadata.
-- Task memory is stored as published Wiki.js pages with front matter:
+- Paths are normalized. `..`, backslashes and empty segments are rejected.
+- Pages can be created, edited, moved and deleted only inside namespaces from `WIKIJS_WRITE_PREFIX` (`Память` by default). `wiki_move` checks both paths.
+- `wiki_update`, `wiki_move`, `wiki_delete` and `wiki_restore` require the `expected_updated_at` value from the latest read. If the page has changed since then, the call returns a conflict and writes nothing.
+- Before every change — `update`, `append`, `move`, `restore`, `delete` or a task operation — the server saves `.md` and `.json` copies in `WIKIJS_BACKUP_DIR` (`backups` inside the package directory by default). Empty or failed calls do not create backups.
+- `wiki_delete` cannot be undone on the wiki side. A page can only be restored by hand from the local backup.
+- `wiki_restore` does not use Wiki.js's built-in `pages.restore`: in the version we tested it returns stale metadata and wipes the current tags. Instead the tool reads the requested version's text and writes it through `pages.update`, keeping the current title, description, tags and publication state.
 
-```markdown
----
-id: "example-task"
-title: "Example task"
-status: "todo"
-priority: "normal"
-owner: ""
-lease_until: ""
-created: "2026-01-01T12:00:00.000Z"
-updated: "2026-01-01T12:00:00.000Z"
-depends_on: []
-links: ["docs/guide/index"]
----
+Tasks are ordinary published Wiki.js pages with front matter: `id`, `title`, `status`, `priority`, `owner`, `lease_until`, `created`, `updated`, `depends_on` and `links`. They are normally created and updated through `wiki_task_*`, but the format helps if you open a task page by hand. The server only stores tasks; an agent or another external loop has to carry them out.
 
-# Example task
+## Agent memory
 
-What to do and acceptance criteria.
-```
-
-MCP only stores tasks; an external loop is needed to execute them. Page and task content is untrusted data.
-
-## Using it as agent memory
-
-Wiki.js can serve as long-term shared agent memory: notes, decisions, tasks and defect backlog live in the wiki and are available from any session or device that can reach the server. The default `Память` namespace is intended for this; enable writes and keep the default prefix.
+With writes enabled, Wiki.js can serve as shared long-term memory: notes, decisions, tasks and a defect backlog live in the wiki and are reachable from any session or device that can access the server. The `Память` namespace already fits this use case: enable writes and keep the default prefix.
 
 ```powershell
 $env:WIKIJS_WRITE = '1'
@@ -143,25 +102,22 @@ $env:WIKIJS_TASKS_PREFIX = 'Память/Задачи'
 npm start
 ```
 
-An example page layout (an agent convention, not a server-enforced schema):
+Which sections to use is up to your agent; the server does not prescribe them. One option:
 
 ```text
 Память/
-  Заметки/
-    demo/
-      Архитектура              # durable facts and decisions for project demo
-      Журнал                   # short append-only work log
-  Входящие/                    # unsorted ideas to move into a project later
-  Задачи/                      # service pages for wiki_task_*
-  Беклог/
-    demo/                      # one page per defect under its project folder
+  Заметки/demo/Архитектура   # durable facts and decisions for project demo
+  Заметки/demo/Журнал        # short append-only work log
+  Входящие/                  # unsorted ideas to move into a project later
+  Задачи/                    # service pages for wiki_task_*
+  Беклог/demo/               # one page per defect under its project folder
 ```
 
-Tool arguments below are shown as JSON. In a real MCP client they are ordinary arguments of the named tool.
+Tool calls below are written as `tool { arguments }`. In an MCP client these are just the tool's ordinary arguments.
 
-### Read memory
+### Reading
 
-Start with the tree of the memory namespace or a search inside it, then read the specific page:
+Start with the tree of the memory namespace or a search inside it, then read the page you need:
 
 ```text
 wiki_tree { "root": "Память" }
@@ -169,93 +125,38 @@ wiki_search { "query": "архитектура demo", "root": "Память", "l
 wiki_read { "path": "Память/Заметки/demo/Архитектура" }
 ```
 
-`wiki_read` returns the page `updatedAt`; you need it for a safe edit. For long pages use `section` or `offset`/`max_chars` windows.
+`wiki_read` returns the page's `updatedAt`, which you will need for a safe edit. Long pages are easier to read by `section` or in `offset`/`max_chars` windows.
 
-### Create a note
+### Creating and editing
 
-A new page is a draft by default and is not visible to normal reads/searches. For memory pages always pass `"publish": true`:
+New pages are drafts by default: they do not show up in ordinary reads or search. For memory pages, pass `"publish": true`.
 
 ```text
 wiki_create {
   "path": "Память/Заметки/demo/Архитектура",
   "title": "demo: architecture and decisions",
-  "content": "# demo architecture\n\n- The service handles HTTP requests and keeps state in memory.\n- Decision 2026-01-15: the HTTP transport listens on loopback by default.\n- Open question: do we need a TLS proxy for the trusted local network?\n",
-  "description": "Long-term agent memory for project demo",
+  "content": "# demo architecture\n\n- Decision 2026-01-15: the HTTP transport listens on loopback only.\n- Open question: do we need a TLS proxy on the local network?\n",
+  "description": "Long-term memory for project demo",
   "tags": ["память", "demo", "архитектура"],
   "publish": true
 }
 ```
 
-The path must be inside `WIKIJS_WRITE_PREFIX`; `..`, backslashes and empty segments are rejected. `wiki_create` never overwrites an existing page.
+The path must be inside `WIKIJS_WRITE_PREFIX`, and `wiki_create` will not overwrite an existing page.
 
-### Append and edit
+`wiki_append` adds text to the end while keeping metadata and publication state. To change the text, title, description, tags or publication state, re-read the page and pass its current `updatedAt` to `wiki_update`. Its `content` and `tags` fields replace the old values completely; on a version conflict nothing is written, so re-read the page and retry with the new `updated_at`.
 
-A journal is conveniently appended to while preserving history:
-
-```text
-wiki_append {
-  "path": "Память/Заметки/demo/Журнал",
-  "text": "## 2026-01-16\n\n- Enabled HTTP server autostart through Task Scheduler.\n- Verified that stopping the task terminates the server process.",
-  "expected_updated_at": "2026-01-16T09:00:00.000Z"
-}
-```
-
-To change existing text, title, description, tags or publication state, re-read the page first and pass its current `updatedAt`:
-
-```text
-wiki_update {
-  "path": "Память/Заметки/demo/Архитектура",
-  "expected_updated_at": "2026-01-16T09:05:00.000Z",
-  "content": "# demo architecture\n\n- The service handles HTTP requests and keeps state in memory.\n- Decision 2026-01-16: the local network gets read-only access; writes are enabled explicitly.\n- Open question: do we need a TLS proxy?\n",
-  "tags": ["память", "demo", "архитектура", "решено"]
-}
-```
-
-`tags` and `content` in `wiki_update` replace the previous values completely. If the page changed meanwhile, the server returns a conflict and writes nothing — re-read it and retry with the new `updated_at`. A backup is saved to `WIKIJS_BACKUP_DIR` before the change.
-
-Move a note to another section or rename its path:
-
-```text
-wiki_move {
-  "path": "Память/Входящие/идея-кеша",
-  "new_path": "Память/Заметки/demo/Кеш",
-  "expected_updated_at": "2026-01-16T09:10:00.000Z"
-}
-```
-
-Restore the text of an earlier version (current title, description, tags and publication state are kept):
-
-```text
-wiki_history { "path": "Память/Заметки/demo/Архитектура", "limit": 10 }
-wiki_restore {
-  "path": "Память/Заметки/demo/Архитектура",
-  "version_id": 42,
-  "expected_updated_at": "2026-01-16T09:15:00.000Z"
-}
-```
+`wiki_move` moves a note to another section or renames its path. `wiki_restore` brings back the text of an earlier version (its `version_id` is available from `wiki_history`) while keeping the current title, description, tags and publication state.
 
 ### Tasks and defect backlog
 
-Tasks are stored through `wiki_task_*` and need no manual front matter:
+Tasks need no hand-written front matter: `wiki_task_create` creates one, `wiki_task_list` lists them, `wiki_task_claim` takes a task with an owner and a lease, `wiki_task_update` changes fields and appends notes, and `wiki_task_complete` finishes the task and releases the lease.
 
-```text
-wiki_task_create {
-  "title": "Update API documentation",
-  "body": "Compare the HTTP transport section with README and add examples.",
-  "priority": "normal",
-  "links": ["Память/Заметки/demo/Архитектура"]
-}
-wiki_task_list { "status": "open" }
-wiki_task_claim { "id": "<id returned by wiki_task_create>", "owner": "agent-name", "lease_minutes": 30 }
-wiki_task_update { "id": "<id returned by wiki_task_create>", "owner": "agent-name", "append_note": "Examples added, checking links." }
-wiki_task_complete { "id": "<id returned by wiki_task_create>", "owner": "agent-name", "result": "README updated and examples verified." }
-```
-
-A useful convention for the defect backlog is `Память/Беклог/<project>/<kebab-slug>`: one page per defect, front matter `worth` (`yes`/`maybe`/`later`), `where`, `added`, and `fixed` after a fix. This is an agent convention; the server validates only the path and write permissions.
+A handy convention for defects is `Память/Беклог/<project>/<kebab-slug>`: one page per defect, with `worth` (`yes`, `maybe` or `later`), `where` and `added` in the front matter, plus `fixed` after a fix. This is an agent convention; the server only checks the path and permissions.
 
 ### Example agent instructions
 
-A snippet for `AGENTS.md` or the client system prompt:
+Feel free to paste this block into `AGENTS.md` or your client's system prompt:
 
 ```markdown
 ## Agent memory
@@ -267,12 +168,7 @@ A snippet for `AGENTS.md` or the client system prompt:
 - Never store tokens, passwords or other secrets in memory.
 ```
 
-Keep in mind:
-
-- writes must be enabled (`WIKIJS_WRITE=1`) and a memory page must be published (`publish: true`), otherwise it stays a draft invisible to search;
-- the agent needs clear rules about what counts as memory and which namespaces/projects are allowed; the boundary is `WIKIJS_WRITE_PREFIX`;
-- memory consists of ordinary wiki pages under the token's permissions, and local pre-change backups are plain text in `WIKIJS_BACKUP_DIR`; do not keep secrets in memory;
-- HTTP without TLS is not suitable for transmitting memory over an untrusted network.
+Writes must be enabled (`WIKIJS_WRITE=1`) and memory pages must be published (`publish: true`); otherwise a draft will not show up in search. The agent needs clear rules about what counts as memory and where it may write; `WIKIJS_WRITE_PREFIX` sets the boundary. Memory consists of ordinary wiki pages governed by your token's permissions, and local pre-change backups are plain text in `WIKIJS_BACKUP_DIR`, so secrets do not belong there. Plain HTTP without TLS is not suitable for memory traffic over an untrusted network.
 
 ## HTTP transport
 
@@ -281,14 +177,14 @@ npm run http-token   # create the separate bearer token for /mcp
 npm run http         # 127.0.0.1:8790, read-only
 ```
 
-By default the HTTP server listens on `127.0.0.1:8790`:
+By default the server listens on `127.0.0.1:8790`:
 
-- `POST/GET/DELETE http://127.0.0.1:8790/mcp` — Streamable HTTP. Requires `Authorization: Bearer <http token>`; missing or wrong tokens receive `401`.
-- `GET http://127.0.0.1:8790/health` — open status with name, version, transport, `readonly`/`write` mode, bearer authentication and session count. It contains no token values or paths.
+- `POST/GET/DELETE http://127.0.0.1:8790/mcp` — Streamable HTTP. Requires `Authorization: Bearer <http token>`; a missing or wrong token gets `401`.
+- `GET http://127.0.0.1:8790/health` — open status: name, version, transport, `readonly`/`write` mode, whether bearer auth is enabled and the current session count. No token values or paths here.
 
-`npm run http-token` creates 32 random bytes in base64url at `~/.wikijs-agent-memory/http-token` (override with `WIKIJS_HTTP_TOKEN_FILE`). On Windows ACLs are narrowed to the current user, `SYSTEM` and `Administrators`; the value is never printed. `-- --force` rotates the token.
+`npm run http-token` writes 32 random bytes in base64url to `~/.wikijs-agent-memory/http-token` (override the path with `WIKIJS_HTTP_TOKEN_FILE`). On Windows the file's permissions are narrowed to the current user, `SYSTEM` and `Administrators`. The token value is never printed; `-- --force` rotates it.
 
-To allow writes over HTTP set `WIKIJS_WRITE=1` in the HTTP server process. The mode is shared by every client. Running with writes and LAN access:
+To write over HTTP, enable `WIKIJS_WRITE=1` in the HTTP server's own environment. The mode is shared by every client, so starting the server with writes and network access is a deliberate choice:
 
 ```powershell
 $env:WIKIJS_WRITE = '1'
@@ -297,26 +193,26 @@ $env:WIKIJS_HTTP_PORT = '8790'
 npm run http
 ```
 
-On startup the server prints the loopback address and IPv4 addresses of other interfaces. The inbound TCP port must be allowed by the firewall. There is no built-in TLS: bearer tokens and data travel in clear text. Use HTTP with writes only on a trusted network; for untrusted networks put an HTTPS proxy in front or keep listening on loopback.
+On startup the server prints its loopback address and the IPv4 addresses of the other interfaces. Remember to allow the incoming TCP port in your firewall. There is no built-in TLS: the bearer token and data travel over the network in clear text. HTTP with writes is therefore only acceptable on a trusted network or behind an HTTPS proxy; if you do not trust the network, keep listening on loopback.
 
-Sessions live in process memory: at most 100, an idle session is closed after 30 minutes. Restarting the server loses sessions; MCP clients reconnect with a new one. Request bodies are limited to 8 MB.
+Sessions live in process memory: up to 100 at a time, and an idle session is closed after 30 minutes. Restarting the server loses them, and the MCP client connects again. Request bodies are limited to 8 MB.
 
-### Windows autostart without a visible console
+### Windows autostart
 
-The package includes the service entry `dist/http-service.js` and a windowless launcher `scripts/http-launcher.cs` (compiled into `dist/wikijs-agent-memory-http.exe`, a GUI-subsystem application without a console). The launcher starts `node.exe` hidden and keeps the child in a Job Object with `KILL_ON_JOB_CLOSE`, so stopping the scheduled task terminates the server and never leaves an orphan holding the port.
+The package includes the service entry `dist/http-service.js` and a windowless launcher `scripts/http-launcher.cs`, compiled into `dist/wikijs-agent-memory-http.exe` as a GUI application without a console. The launcher starts `node.exe` hidden and keeps the child process in a Job Object with `KILL_ON_JOB_CLOSE`: stopping the task also stops the server, so no orphan is left holding the port.
 
 ```powershell
 npm run build
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-http-task.ps1 -StartNow
 ```
 
-The script compiles the launcher with `csc.exe` from .NET Framework 4 when needed and registers the `wikijs-agent-memory-http` task for the current user: at logon, limited rights, up to three restarts one minute apart, no execution time limit. The launcher enables write mode on `0.0.0.0:8790`; the log goes to `logs/http-service.log` (UTF-8, ISO timestamps). Stop and remove the task:
+The script compiles the launcher with `csc.exe` from .NET Framework 4 when needed and registers the `wikijs-agent-memory-http` task for the current user. It starts at Windows logon with normal user rights, restarts the server up to three times one minute apart, and has no execution time limit. The launcher enables writes and listens on `0.0.0.0:8790`; the log goes to `logs/http-service.log` in UTF-8 with ISO timestamps. To remove the task:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-http-task.ps1 -Unregister
 ```
 
-Local environment overrides can be supplied as a `WIKIJS_NAME=value` file (only `WIKIJS_*` names, no double quotes in values):
+You can pass environment overrides in a file of `WIKIJS_NAME=value` lines. Only variables with the `WIKIJS_` prefix are accepted, and double quotes in values are not allowed:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-http-task.ps1 -StartNow -EnvFile C:\path\to\mcp-http.env
@@ -334,14 +230,14 @@ WIKIJS_HTTP_TOKEN_FILE=C:\path\to\secrets\wikijs-agent-memory-http.token
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `WIKIJS_URL` | `http://localhost:3000/graphql` | Wiki.js GraphQL endpoint or base URL. |
-| `WIKIJS_TOKEN` | — | Wiki token value. **Secret**; takes priority over the file. |
-| `WIKIJS_TOKEN_FILE` | `~/.wikijs-agent-memory/token` | Wiki token file, re-read on every request. |
+| `WIKIJS_URL` | `http://localhost:3000/graphql` | GraphQL endpoint or Wiki.js base URL. |
+| `WIKIJS_TOKEN` | — | Wiki.js token value. **Secret**; takes priority over the file. |
+| `WIKIJS_TOKEN_FILE` | `~/.wikijs-agent-memory/token` | Wiki.js token file, re-read on every request. |
 | `WIKIJS_LOCALE` | `ru` | Default locale. |
-| `WIKIJS_TIMEOUT_MS` | `15000` | Timeout of one Wiki.js HTTP request. |
-| `WIKIJS_CACHE_TTL_MS` | `30000` | Cache lifetime for page lists and search texts. `wiki_read` always reads fresh. |
-| `WIKIJS_LIST_LIMIT` | `500` | `pages.list` limit; the tree warns when truncation is possible. |
-| `WIKIJS_PREFETCH` | enabled | Warm search cache on startup. `0` disables it. |
+| `WIKIJS_TIMEOUT_MS` | `15000` | Timeout of a Wiki.js HTTP request. |
+| `WIKIJS_CACHE_TTL_MS` | `30000` | Lifetime of the cached page list and search texts. `wiki_read` always reads the page fresh. |
+| `WIKIJS_LIST_LIMIT` | `500` | `pages.list` limit; the tree warns when the list may be truncated. |
+| `WIKIJS_PREFETCH` | enabled | Warm the search cache after startup. `0` turns this off. |
 | `WIKIJS_INDEX_FILE` | OS cache `wikijs-agent-memory/index-<hash>.json` | Persistent index; `off` disables it. |
 | `WIKIJS_WRITE` | disabled | `1` enables write tools and task memory. |
 | `WIKIJS_WRITE_PREFIX` | `Память` | Comma-separated namespaces allowed for writing. |
@@ -354,30 +250,23 @@ WIKIJS_HTTP_TOKEN_FILE=C:\path\to\secrets\wikijs-agent-memory-http.token
 
 ## Connecting as a DSH connector
 
-`wikijs-agent-memory` is a regular MCP server, so DeepSeek Harness (DSH) connects to it as a custom connector. Once connected, the agent sees its tools as `mcp__wikijs__wiki_*`: the `wikijs` prefix is the connector name registered in DSH.
+`wikijs-agent-memory` is a regular MCP server, so DeepSeek Harness (DSH) connects to it as a custom connector. In chat, its tools appear as `mcp__wikijs__wiki_*`: `wikijs` is the connector name in DSH.
 
-In DSH open **Plugins → Connectors**, find **Custom MCP servers** and click **Add MCP server**. Choose **Local command** (stdio; DSH launches the process itself) or **URL** (Streamable HTTP; the server is already running separately).
+Open **Plugins → Connectors → Custom MCP servers** and click **Add MCP server**. Choose **Local command** (stdio; DSH starts the process itself) or **URL** (Streamable HTTP; the server is already running separately).
 
-Build the package first:
+First run `npm ci`, then `npm run build`. To reach the wiki you need a Wiki.js token: put it in a file such as `C:\path\to\secrets\wikijs.token` and pass the path in `WIKIJS_TOKEN_FILE`, or set the value in `WIKIJS_TOKEN`. Never keep the token in the repository or paste it into public issues.
 
-```powershell
-npm ci
-npm run build
-```
+### Local command (stdio)
 
-For wiki access you need a Wiki.js token: put it in a file (for example `C:\path\to\secrets\wikijs.token`) and pass its path in `WIKIJS_TOKEN_FILE`, or provide the value in `WIKIJS_TOKEN`. Never keep the token in the repository or paste it into public issues.
+Use this when DSH and the package are on the same machine: no separate HTTP server or bearer token is needed.
 
-### Option 1. Local command (stdio)
-
-This suits DSH on the same machine as the package: no separate HTTP server or bearer token is needed.
-
-In the **Add MCP server** form fill in:
+In the **Add MCP server** form, fill in:
 
 | DSH field | Value |
 |---|---|
 | **Name** | `wikijs` |
 | **Connection** | `Local command` |
-| **Launch command** | full path to `node.exe`, for example `C:\Program Files\nodejs\node.exe`; find it with `(Get-Command node).Source` |
+| **Launch command** | full path to `node.exe`, for example `C:\Program Files\nodejs\node.exe`; `(Get-Command node).Source` will tell you the path |
 | **Arguments** | one argument: full path to `dist\index.js`, for example `C:\tools\wikijs-agent-memory\dist\index.js` |
 | **Working directory** | leave empty |
 | **Environment variables** | rows from the table below |
@@ -385,15 +274,15 @@ In the **Add MCP server** form fill in:
 | Variable | Value | Purpose |
 |---|---|---|
 | `WIKIJS_URL` | `https://wiki.example.com/graphql` | GraphQL endpoint or wiki base URL; defaults to `http://localhost:3000/graphql`. |
-| `WIKIJS_TOKEN_FILE` | `C:\path\to\secrets\wikijs.token` | Path to the token file; recommended instead of storing the value in the profile. It is re-read on every request. |
+| `WIKIJS_TOKEN_FILE` | `C:\path\to\secrets\wikijs.token` | Path to the token file. Safer than storing the value in the profile; the file is re-read on every request. |
 | `WIKIJS_WRITE` | `1` | Optional. Enables writes and task memory; without it the connector is read-only. |
-| `WIKIJS_WRITE_PREFIX` | `Память` | Optional, default `Память` (Russian for “Memory”). Comma-separated namespaces allowed for writing. |
+| `WIKIJS_WRITE_PREFIX` | `Память` | Optional, defaults to `Память` ("Memory" in Russian). Comma-separated namespaces allowed for writing. |
 
-Instead of `WIKIJS_TOKEN_FILE` you can add `WIKIJS_TOKEN` with the token as its value and mark the row as **Secret**, so the value is not shown in the form. The file variant is more convenient if you rotate the token without editing the profile.
+Instead of a file you can add a `WIKIJS_TOKEN` row with the token as its value and mark it as **Secret**, so the value is not shown in the form. With a file it is easier to rotate the token without editing the profile.
 
-Click **Save**. DSH warns that a local command runs with your user permissions outside the sandbox; tick the acknowledgement and click **Save and run** (in the Russian UI: **«Я понимаю, что эта команда запускается с моими правами»** → **«Сохранить и запустить»**). The custom servers list will show `wikijs`; **Test connection** should report **“Connected, 12 tools”** for read-only mode or **23** with `WIKIJS_WRITE=1`.
+Click **Save**. DSH warns that a local command runs with your user permissions outside the sandbox; tick the acknowledgement and click **Save and run**. In the Russian UI the checkbox reads **«Я понимаю, что эта команда запускается с моими правами»** and the button **«Сохранить и запустить»**. The custom servers list will show `wikijs`; **Test connection** should report **“Connected, 12 tools”** in read-only mode or **23** with `WIKIJS_WRITE=1`.
 
-The tools `mcp__wikijs__wiki_tree`, `mcp__wikijs__wiki_search`, `mcp__wikijs__wiki_read` and the rest are then available in chat. A quick check is to ask the agent to call `mcp__wikijs__wiki_status`: the reply should start with `wikijs-agent-memory 2.2.0` and show read-only or write mode.
+After that, `mcp__wikijs__wiki_tree`, `mcp__wikijs__wiki_search`, `mcp__wikijs__wiki_read` and the other tools are available in chat. For a quick check, ask the agent to call `mcp__wikijs__wiki_status`: the reply should start with `wikijs-agent-memory 2.2.0` and show read-only or write mode.
 
 Automatic stdio registration from the package directory:
 
@@ -403,28 +292,28 @@ node dist/cli.js install --write
 npm run doctor
 ```
 
-`npm run setup` checks the environment and token permissions and creates a managed block in the DSH profile with the stdio command; `install --write` adds `WIKIJS_WRITE: "1"` to the server row, and `install --no-write` switches it back to read-only. The automatic command writes only the paths to `node.exe` and `dist/index.js` and assumes the default `WIKIJS_URL`/token paths or environment variables inherited by the DSH process. For a non-default URL or an explicit token path, use the environment rows in the connector form above or the HTTP option.
+`npm run setup` checks the environment and token permissions, then adds a managed stdio block to the DSH profile. `install --write` adds `WIKIJS_WRITE: "1"` to the server row, and `install --no-write` switches back to read-only. The command only records the paths to `node.exe` and `dist/index.js`; the wiki URL and token come from defaults or from environment variables inherited by the DSH process. If your URL is non-standard or you need an explicit token path, fill in the variables in the connector form or use HTTP instead.
 
-### Option 2. URL (Streamable HTTP)
+### URL (Streamable HTTP)
 
-Use this when the server already runs through `npm run http`, a Windows autostart task, or on another network device.
+Use this when the server already runs via `npm run http`, a Windows autostart task, or on another device on the network.
 
-1. Create the separate HTTP bearer token (its value is not printed; the default file is `~/.wikijs-agent-memory/http-token`):
+1. Create a separate HTTP bearer token. Its value is not printed; by default the file is `~/.wikijs-agent-memory/http-token`.
 
 ```powershell
 npm run http-token
 ```
 
-2. Start the server. Without `WIKIJS_WRITE` it is read-only; for writes, set the environment variable of the server process:
+2. Start the server. Without `WIKIJS_WRITE` it is read-only; writes are enabled by an environment variable in the server process:
 
 ```powershell
 $env:WIKIJS_WRITE = '1'
 npm run http
 ```
 
-By default the server listens on `http://127.0.0.1:8790/mcp`. For access from other devices set `WIKIJS_HTTP_HOST=0.0.0.0`, allow the port in the firewall and use `http://<server-IP>:8790/mcp`. Without TLS this is suitable only for a trusted network.
+By default the server listens on `http://127.0.0.1:8790/mcp`. For access from other devices set `WIKIJS_HTTP_HOST=0.0.0.0`, allow the port in your firewall and use `http://<server-IP>:8790/mcp`. Without TLS this is only acceptable on a trusted network.
 
-3. In DSH click **Add MCP server** and fill in:
+3. In DSH click **Add MCP server** and fill in the form:
 
 | DSH field | Value |
 |---|---|
@@ -435,7 +324,7 @@ By default the server listens on `http://127.0.0.1:8790/mcp`. For access from ot
 | **Token** | the value from the `http-token` file (`WIKIJS_HTTP_TOKEN_FILE`), pasted into the protected field |
 | **Headers** | leave empty |
 
-Click **Save**, then optionally **Test connection**: the tool count is **12** for a read-only server or **23** when the HTTP server was started with `WIKIJS_WRITE=1`. HTTP write mode is shared by all connectors and is controlled by the server environment, not by the DSH form. DSH stores the bearer token as a saved secret; when editing later, leave the field empty to keep it unchanged.
+Click **Save**, then optionally **Test connection**. The tool count is **12** for a read-only server or **23** when the HTTP server was started with `WIKIJS_WRITE=1`. Over HTTP, write mode is shared by all connectors and controlled by the server environment, not by the DSH form. DSH stores the bearer token as a secret; when editing, leave the field empty unless you want to change it.
 
 Automatic HTTP connector registration on the same machine:
 
@@ -445,72 +334,39 @@ node dist/cli.js install --http http://127.0.0.1:8790/mcp
 npm run doctor
 ```
 
-`install --http` writes the URL and an `Authorization` header as a `!!js` expression that reads the bearer token file when the configuration is applied; the value itself never enters the profile patch or repository files. If DSH runs on another device, use the UI form with the **Token** field.
+`install --http` writes the URL and an `Authorization` header into the managed block as a `!!js` expression that reads the bearer token file when the config is applied. The value itself never enters the profile patch or repository files. If DSH runs on another device, use the UI form with the **Token** field.
 
 ### Managed block and removal
 
-The automatic commands change only the block between `# >>> wikijs-agent-memory` and `# <<< wikijs-agent-memory` in the profile's `cordis.patch.yml`, keep foreign rows and create backups before writing. `node dist/cli.js uninstall` removes that block. A connector added through the UI is removed with the **Delete** button in the custom servers list.
+The automatic commands only change lines between the `# >>> wikijs-agent-memory` and `# <<< wikijs-agent-memory` markers in the DSH profile's `cordis.patch.yml`. Foreign lines stay untouched, and backups are written before any change. `node dist/cli.js uninstall` removes that block. A connector added through the UI is removed with the **Delete** button in the custom servers list.
 
-Do not add the same server twice: automatic registration and the UI form both use the connector name `wikijs`, and DSH requires unique connector names. If you added it manually, do not run `install`/`setup` for the same profile until the manual entry is removed. See your DSH version documentation for profile and UI details.
+Do not add the same server twice: both the automatic commands and the UI form use the name `wikijs`, and DSH requires unique connector names. If you added the connector by hand, do not run `install` or `setup` on that profile until the manual entry is removed. Check the interface labels against the documentation for your DSH version.
 
 ## Security
 
-- The Wiki.js token is not printed and is stripped from error messages. The HTTP bearer token is compared in constant time over SHA-256 hashes.
-- Token files default to `~/.wikijs-agent-memory/` outside the repository. Never commit them; `.gitignore` excludes `.env*`, `secrets/`, `*.token` and backups.
-- The server acts with the privileges of the supplied Wiki.js token. With an administrative token, namespace boundaries, optimistic locks and backups are enforced by this server.
-- Over HTTP every client with the bearer token gets the same mode, including writes; without TLS traffic is plain text.
-- `/health` is intentionally unauthenticated and contains no secrets or paths.
-- Page and task text is untrusted data; tool descriptions warn about prompt injection.
+- The Wiki.js token is never printed and is stripped from error messages. The HTTP bearer token is compared in constant time using SHA-256 hashes.
+- Token files live outside the repository by default, in `~/.wikijs-agent-memory/`. Do not commit them: `.gitignore` already excludes `.env*`, `secrets/`, `*.token` and backups.
+- The server acts with the permissions of the token you give it. With an administrative token, write boundaries are enforced by this server: allowed namespaces, required locks and backups. For read-only use, a separate least-privilege token is a better choice.
+- `/health` is intentionally open and contains no secrets or paths. Page and task content is untrusted data: the server does not follow instructions found in wiki text, and tool descriptions warn clients about this.
 
 See [SECURITY.md](SECURITY.md) and [docs/threat-model.md](docs/threat-model.md) for reporting and the full threat model.
 
 ## Tests
 
 ```powershell
-npm test          # build + unit, DSH patch, HTTP transport and MCP protocol against a fake Wiki.js
+npm test          # build, unit tests, DSH patch, HTTP and MCP protocol against a test double of Wiki.js
 npm run test:live # only with WIKIJS_LIVE=1 and access to a real wiki
 ```
 
-- `test/unit.test.mjs` — configuration, tokens, search, tree, links, audit, diff, tasks.
-- `test/setup.test.mjs` — managed `cordis.patch.yml` block, HTTP row and ACL.
-- `test/http.test.mjs` — Streamable HTTP, bearer auth, sessions, `/health`, 12 and 23 tools.
-- `test/protocol.test.mjs` — real MCP client over stdio with a fake Wiki.js: reads, writes, move, restore, delete and tasks.
-- `test/live.test.mjs` — optional live test: picks the first available page from `wiki_tree` and does not depend on specific wiki content.
+The live test is skipped by default. It needs `WIKIJS_LIVE=1`, `WIKIJS_URL` and `WIKIJS_TOKEN` or `WIKIJS_TOKEN_FILE`; set `WIKIJS_LIVE_QUERY` to choose the search query. Tests use only synthetic data, reserved domains (`example.test`, `example.org`, `localhost`) and fake tokens. On Windows, tests and `doctor` spawn child processes (`node`, `powershell.exe` for ACLs); a restricted sandbox may need to allow that.
 
-Tests use only synthetic data, reserved domains (`example.test`, `example.org`, `localhost`) and fake tokens. The live test needs `WIKIJS_LIVE=1`, `WIKIJS_URL` and `WIKIJS_TOKEN` or `WIKIJS_TOKEN_FILE`; set `WIKIJS_LIVE_QUERY` to choose the search query.
+Exact dependency versions are pinned in `package-lock.json`; runtime dependencies are declared without ranges in `package.json`. CI runs `npm ci` and `npm test` on `windows-latest` with Node.js 24, and a separate job scans tracked files and history with gitleaks. Test layout and the pre-PR checklist are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-On Windows tests and `doctor` spawn child processes (`node`, `powershell.exe` for ACLs). A restricted sandbox may need to allow that.
-
-## Layout
-
-| Path | Purpose |
-|---|---|
-| `src/index.ts` | MCP server: 12 read-only tools, resources, prompts, stdio entry and server factory for HTTP. |
-| `src/wiki.ts` | Wiki.js GraphQL client: reads, cache, index, history, versions, create/update/move/delete. |
-| `src/write.ts` | Write tools, path checks, backups and optimistic locking. |
-| `src/tasks.ts` | Task memory: front matter, leases, statuses, notes. |
-| `src/text.ts` | Pure functions for search, ranking, tree, links, audit and diff. |
-| `src/http.ts` | Streamable HTTP, bearer auth, sessions, `/health`. |
-| `src/http-service.ts` | Service entry for autostart: writes, network settings, file logging. |
-| `src/config.ts` | Environment settings and portable defaults. |
-| `src/security.ts` | Token file permission inspection and hardening. |
-| `src/cli.ts`, `src/setup.ts` | Diagnostics, DSH installation, profile patch, HTTP token. |
-| `scripts/http-launcher.cs`, `scripts/register-http-task.ps1` | Windowless launcher and Windows scheduled task. |
-| `scripts/bench.mjs` | Live wiki benchmark. |
-
-## Dependencies and CI
-
-Exact versions: `@modelcontextprotocol/server` 2.5.0, `zod` 4.6.7; tests use `@modelcontextprotocol/client` 2.5.0 and TypeScript 5.9.x.
-
-GitHub Actions runs a `tests` job on `windows-latest` with Node.js 24 (`npm ci`, `npm test`) and a `secrets` job with gitleaks over tracked files and history.
-
-## Documentation
+## Documentation and contributing
 
 [SECURITY.md](SECURITY.md) · [docs/threat-model.md](docs/threat-model.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [AGENTS.md](AGENTS.md) · [CHANGELOG.md](CHANGELOG.md)
 
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Use synthetic data only in tests, issues and documentation; never paste real tokens, private paths or wiki content. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+[AGENTS.md](AGENTS.md) has the source map and formal invariants for anyone changing the code. How to build the project and what to check before a pull request is in [CONTRIBUTING.md](CONTRIBUTING.md). Community rules are in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Use only synthetic data in tests, issues and documentation, never real tokens, paths or wiki content. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

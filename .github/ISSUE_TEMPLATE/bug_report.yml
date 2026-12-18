@@ -1,18 +1,18 @@
-name: Сообщение об ошибке
-description: Инструмент, транспорт или установка работают не так, как описано
+name: Ошибка
+description: Инструмент, транспорт или установка работают не так, как ожидается
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        **Не вставляйте реальные токены, пароли, внутренние адреса, личные пути и содержимое своей вики.**
-        Используйте синтетические примеры и вырезанные логи без секретов.
-        Для проблем безопасности см. SECURITY.md и сообщайте приватно.
+        **Не вставляйте сюда реальные токены, пароли, внутренние адреса, личные пути и содержимое своей вики.**
+        Для примера хватит синтетических данных, а из логов уберите секреты.
+        Об уязвимостях сообщайте приватно, как описано в SECURITY.md.
   - type: input
     id: mcp-version
     attributes:
       label: Версия wikijs-agent-memory
-      description: Из `wiki_status` или `node dist/cli.js --version`
+      description: Её покажет `wiki_status` или `node dist/cli.js --version`
       placeholder: "например, 2.2.0"
     validations:
       required: true
@@ -53,19 +53,19 @@ body:
   - type: textarea
     id: expected
     attributes:
-      label: Ожидаемое поведение
+      label: Что вы ожидали
     validations:
       required: true
   - type: textarea
     id: actual
     attributes:
-      label: Фактическое поведение и логи без секретов
+      label: Что произошло на самом деле и логи без секретов
     validations:
       required: true
   - type: checkboxes
     id: safety
     attributes:
-      label: Подтверждение
+      label: Проверка перед отправкой
       options:
         - label: В отчёте нет реальных токенов, личных данных и содержимого моей вики
           required: true

@@ -1,15 +1,14 @@
 # Contributing
 
-Thanks for your interest in `wikijs-agent-memory`, a Node.js/TypeScript MCP server for Wiki.js. It reads pages through GraphQL, can write and keep task memory only when explicitly enabled, and supports stdio and Streamable HTTP transports.
-
-If you use an AI assistant, give it [AGENTS.md](AGENTS.md) first: it contains the commands, source map, security invariants and definition of done.
-
 [Русский](CONTRIBUTING.md) · English
+
+`wikijs-agent-memory` is an MCP server for Wiki.js written in Node.js and TypeScript. It reads pages over GraphQL and only enables writes and task memory with an explicit flag; it works over stdio or Streamable HTTP. Here is how to build it and what to check before sending a pull request.
+
+If you work with an AI assistant, hand it [AGENTS.md](AGENTS.md) first: it contains the commands, source map, security invariants and definition of done.
 
 ## Setup
 
-- Node.js 24 or newer. Windows also needs PowerShell and .NET Framework 4 (`csc.exe`) to verify the autostart launcher.
-- Install locked dependencies with `npm ci`.
+You need Node.js 24 or newer and npm. Verifying the Windows autostart launcher also requires PowerShell and .NET Framework 4 (`csc.exe`).
 
 ```powershell
 npm ci
@@ -17,7 +16,7 @@ npm run build
 npm test
 ```
 
-`npm test` builds TypeScript and runs unit tests, DSH profile patch tests, HTTP transport tests and MCP protocol tests against a fake Wiki.js. The live test is skipped by default. To run it, provide a real test wiki:
+`npm test` builds TypeScript and runs tests against a test double of Wiki.js: unit tests, the DSH profile patch, the HTTP transport and the MCP protocol. The live test is skipped by default; to run it against your own test wiki, provide its URL and token:
 
 ```powershell
 $env:WIKIJS_LIVE = '1'
@@ -27,43 +26,51 @@ $env:WIKIJS_LIVE_QUERY = 'wiki'
 npm run test:live
 ```
 
-Tests on Windows spawn child processes (`node`, `powershell.exe` for ACLs). A restricted sandbox may need to allow that.
+On Windows, tests and `doctor` spawn child processes (`node`, `powershell.exe` for ACLs). A restricted sandbox may need to allow that.
 
-## Tests and documentation
+### What lives where
 
-- **Synthetic data only.** Never put real tokens, passwords, personal data, private hosts, absolute personal paths or real wiki content into tests, examples, issues or screenshots.
+- `test/unit.test.mjs` — configuration, tokens, search, tree, links, audit, diff and tasks.
+- `test/setup.test.mjs` — the managed `cordis.patch.yml` block, HTTP connector setup and ACLs.
+- `test/http.test.mjs` — Streamable HTTP, bearer auth, sessions, `/health`, and the 12- and 23-tool sets.
+- `test/protocol.test.mjs` — a real MCP client over stdio against a test double of Wiki.js: reads, writes, move, restore, delete and tasks.
+- `test/live.test.mjs` — optional live test. It picks an available page through `wiki_tree` itself and does not depend on specific wiki content.
+
+## Tests and docs
+
+- **Synthetic data only.** Never put real tokens, passwords, names, internal hosts, absolute personal paths or real wiki content into tests, examples, issues or screenshots.
 - Build fake tokens at runtime from obviously dummy parts. Do not copy values from `secrets/` or `~/.wikijs-agent-memory/`.
-- Use reserved example domains (`example.com`, `example.test`, `example.org`) or `localhost` in examples.
-- The live test must discover its data from the wiki or environment variables, without hardcoding private pages.
-- Update `README.md`, `README.en.md` and `CHANGELOG.md` when behaviour changes.
-- Update `SECURITY.md` and `docs/threat-model.md` when the security model changes.
+- Use only reserved example domains (`example.com`, `example.test`, `example.org`) or `localhost` in URLs.
+- The live test must discover its data in the wiki or read it from environment variables, never hardcode private pages.
+- Changed behaviour? Update `README.md`, `README.en.md` and `CHANGELOG.md`. Changed trust boundaries? Update `SECURITY.md` and `docs/threat-model.md`.
 
 ## Code style
 
 - TypeScript, ESM, Node.js 24. Sources live in `src/`, tests in `test/`.
-- Add runtime dependencies deliberately and pin exact versions. Existing runtime dependencies are exact.
-- Keep GraphQL statements in source code. Do not add arbitrary GraphQL execution or access outside the allowed write prefixes.
-- Never log or return token values; add tests proving new errors do not leak secrets.
-- Write tools must validate the path, require `expected_updated_at` (and `confirm` for deletion), save a backup before changing anything and re-read the page afterwards.
-- A new tool declares `inputSchema` and `outputSchema`, returns `structuredContent` plus text, and is covered by a protocol test.
+- Add new runtime dependencies deliberately and pin exact versions; existing ones are already pinned without ranges.
+- Keep GraphQL statements in the source. Arbitrary GraphQL and access outside the allowed write prefixes are not accepted.
+- Token values never go into logs or responses. For new errors, check that the secret does not leak into the message.
+- A write tool validates the path, requires `expected_updated_at` (and `confirm` for deletion), saves a backup before changing anything and re-reads the page afterwards.
+- A new tool declares `inputSchema` and `outputSchema`, returns `structuredContent` alongside text, and is covered by a protocol test.
+- Keep functions short, write clear error messages in Russian, and comment only non-obvious constraints and reasons.
 
 ## Security
 
-Do not open a public issue for a vulnerability. See [SECURITY.md](SECURITY.md) for private reporting and scope. Use only synthetic data in reports.
+Do not open a public issue for a vulnerability. [SECURITY.md](SECURITY.md) explains private reporting and scope. Use only synthetic data in tests and reports.
 
-## Pull request checklist
+## Before a pull request
 
-- [ ] tests added or updated;
-- [ ] `npm test` is green;
-- [ ] live checks run against a test wiki when protocol or transport changes;
+- [ ] tests are added or updated, and `npm test` is green;
+- [ ] live checks were run against a test wiki when the protocol or transport changed;
 - [ ] no real tokens, paths, internal addresses or wiki content in the diff, tests or docs;
-- [ ] no unjustified new runtime dependencies; exact versions are pinned;
-- [ ] `README.md`, `README.en.md` and `CHANGELOG.md` are updated;
-- [ ] `SECURITY.md` and the threat model are updated when trust boundaries change.
+- [ ] no unjustified new runtime dependencies; versions are pinned exactly;
+- [ ] `README.md`, `README.en.md` and `CHANGELOG.md` are up to date;
+- [ ] `SECURITY.md` and the threat model are updated when trust boundaries change;
+- [ ] Windows scripts follow `.gitattributes` and were tested in PowerShell 5.1 and 7.
 
-## Issues
+## Issues and ideas
 
-Use the templates in `.github/ISSUE_TEMPLATE/`. Report security problems privately as described in [SECURITY.md](SECURITY.md).
+Bug reports and feature ideas have templates in `.github/ISSUE_TEMPLATE/`. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## Code of Conduct
 

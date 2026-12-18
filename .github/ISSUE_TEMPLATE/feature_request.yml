@@ -1,19 +1,19 @@
-name: Предложение
-description: Новый инструмент, улучшение транспорта, интеграции или документации
+name: Идея или улучшение
+description: Чего не хватает — инструмента, транспорта, интеграции или документации
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
       label: Проблема
-      description: Что сегодня неудобно, чего не хватает или что рискованно?
+      description: Что сейчас неудобно или чего не хватает?
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
       label: Предложение
-      description: Как должно выглядеть поведение и какие аргументы/инструменты нужны?
+      description: Что хотелось бы получить и как это должно работать?
     validations:
       required: true
   - type: dropdown
@@ -32,14 +32,14 @@ body:
   - type: textarea
     id: alternatives
     attributes:
-      label: Альтернативы и компромиссы
-      description: Какие есть обходные пути и влияние на безопасность/границы записи?
+      label: Обходные пути и компромиссы
+      description: Есть ли способ сделать это уже сейчас? Как изменение повлияет на безопасность и границы записи?
     validations:
       required: false
   - type: checkboxes
     id: safety
     attributes:
-      label: Подтверждение
+      label: Проверка перед отправкой
       options:
         - label: В примерах нет реальных токенов, персональных данных и содержимого моей вики
           required: true
