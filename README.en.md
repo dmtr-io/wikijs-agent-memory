@@ -41,7 +41,7 @@ npm start
 | `wiki_tags` | `tag?`, `root?` | Tags with page counts, or pages carrying a given tag. |
 | `wiki_links` | `path` or `id` | Outgoing and incoming links. Code blocks, images and anchors do not count as links. |
 | `wiki_related` | `path` or `id`, `limit?` | Related pages by links, shared tags and section. |
-| `wiki_status` | — | Version, locale, wiki availability, cache and index state, write mode. |
+| `wiki_status` | — | Version, locale, wiki availability, cache and index state, knowledge diagnostics, write mode. |
 | `wiki_audit` | `stale_days?`, `root?` | Broken links, orphans, untagged, stale and empty pages, duplicate titles. |
 | `wiki_history` | `path` or `id`, `limit?`, `page?` | Saved page versions from Wiki.js. |
 | `wiki_diff` | `path` or `id`, `from?`, `to?`, `context?`, `max_lines?` | Line-by-line unified diff between versions or against the current text. |
@@ -140,6 +140,8 @@ wiki_read { "path": "Память/Заметки/demo/Архитектура" }
 ```
 
 `wiki_read` returns the page's `updatedAt`, which you will need for a safe edit. Long pages are easier to read by `section` or in `offset`/`max_chars` windows.
+
+For the compact knowledge base, start with `wiki_knowledge_search` (card metadata only), then use `wiki_knowledge_get` for the card or section you need and `wiki_knowledge_related` to follow links. Read exact code evidence separately through `wiki_code_outline`, `wiki_code_search` and `wiki_code_read`; see “Knowledge and cold code” above for details.
 
 ### Creating and editing
 
@@ -361,7 +363,7 @@ Do not add the same server twice: both the automatic commands and the UI form us
 - The Wiki.js token is never printed and is stripped from error messages. The HTTP bearer token is compared in constant time using SHA-256 hashes.
 - Token files live outside the repository by default, in `~/.wikijs-agent-memory/`. Do not commit them: `.gitignore` already excludes `.env*`, `secrets/`, `*.token` and backups.
 - The server acts with the permissions of the token you give it. With an administrative token, write boundaries are enforced by this server: allowed namespaces, required locks and backups. For read-only use, a separate least-privilege token is a better choice.
-- `/health` is intentionally open and contains no secrets or paths. Page and task content is untrusted data: the server does not follow instructions found in wiki text, and tool descriptions warn clients about this.
+- `/health` is intentionally open and contains no secrets or paths. Page, task, knowledge-card and code-shard content is untrusted data: the server does not follow instructions found in wiki text, and tool descriptions warn clients about this.
 
 See [SECURITY.md](SECURITY.md) and [docs/threat-model.md](docs/threat-model.md) for reporting and the full threat model.
 

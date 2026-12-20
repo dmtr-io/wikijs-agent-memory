@@ -30,10 +30,10 @@ On Windows, tests and `doctor` spawn child processes (`node`, `powershell.exe` f
 
 ### What lives where
 
-- `test/unit.test.mjs` — configuration, tokens, search, tree, links, audit, diff and tasks.
+- `test/unit.test.mjs` — configuration, tokens, search, tree, links, audit, diff, tasks, `knowledge-card/v1` and `source-shard/v1` parsing.
 - `test/setup.test.mjs` — the managed `cordis.patch.yml` block, HTTP connector setup and ACLs.
-- `test/http.test.mjs` — Streamable HTTP, bearer auth, sessions, `/health`, and the 12- and 23-tool sets.
-- `test/protocol.test.mjs` — a real MCP client over stdio against a test double of Wiki.js: reads, writes, move, restore, delete and tasks.
+- `test/http.test.mjs` — Streamable HTTP, bearer auth, sessions, `/health`, and the 18- and 29-tool sets.
+- `test/protocol.test.mjs` — a real MCP client over stdio against a test double of Wiki.js: reads, writes, move, restore, delete, tasks, `wiki_knowledge_*` knowledge tools and `wiki_code_*` cold-code tools (including shard boundaries, SHA-256, errors and single-flight).
 - `test/live.test.mjs` — optional live test. It picks an available page through `wiki_tree` itself and does not depend on specific wiki content.
 
 ## Tests and docs

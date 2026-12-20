@@ -30,10 +30,10 @@ npm run test:live
 
 ### Что где проверяется
 
-- `test/unit.test.mjs` — конфигурация, токены, поиск, дерево, ссылки, аудит, diff и задачи.
+- `test/unit.test.mjs` — конфигурация, токены, поиск, дерево, ссылки, аудит, diff, задачи, разбор `knowledge-card/v1` и `source-shard/v1`.
 - `test/setup.test.mjs` — управляемый блок `cordis.patch.yml`, HTTP-подключение и ACL.
-- `test/http.test.mjs` — Streamable HTTP, Bearer-авторизация, сессии, `/health`, наборы из 12 и 23 инструментов.
-- `test/protocol.test.mjs` — настоящий MCP-клиент по stdio против тестового двойника Wiki.js: чтение, запись, перенос, откат, удаление и задачи.
+- `test/http.test.mjs` — Streamable HTTP, Bearer-авторизация, сессии, `/health`, наборы из 18 и 29 инструментов.
+- `test/protocol.test.mjs` — настоящий MCP-клиент по stdio против тестового двойника Wiki.js: чтение, запись, перенос, откат, удаление, задачи, знания `wiki_knowledge_*` и холодный код `wiki_code_*` (включая границы шардов, SHA-256, ошибки и single-flight).
 - `test/live.test.mjs` — необязательный живой тест. Он сам выбирает доступную страницу через `wiki_tree` и не зависит от конкретного содержимого вики.
 
 ## Правила для тестов и документации
