@@ -52,8 +52,9 @@ test('живая Wiki.js через MCP: чтение, статус, ресур�
   try {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((tool) => tool.name).sort(), [
-      'wiki_audit', 'wiki_diff', 'wiki_history', 'wiki_links', 'wiki_read', 'wiki_read_many', 'wiki_recent', 'wiki_related',
-      'wiki_search', 'wiki_status', 'wiki_tags', 'wiki_tree',
+      'wiki_audit', 'wiki_code_outline', 'wiki_code_read', 'wiki_code_search', 'wiki_diff', 'wiki_history',
+      'wiki_knowledge_get', 'wiki_knowledge_related', 'wiki_knowledge_search',
+      'wiki_links', 'wiki_read', 'wiki_read_many', 'wiki_recent', 'wiki_related', 'wiki_search', 'wiki_status', 'wiki_tags', 'wiki_tree',
     ]);
     for (const tool of tools) assert.ok(tool.outputSchema !== undefined, `${tool.name} должен объявлять outputSchema`);
 

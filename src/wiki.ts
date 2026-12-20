@@ -21,6 +21,14 @@ export class WikiGraphQLError extends WikiError {
   }
 }
 
+/** Машинное хранилище холодного кода не попадает в неограниченный кэш и полный поиск обычных страниц. */
+const CODE_STORAGE_ROOT = 'Память/Код';
+
+function isCodeStoragePath(pagePath: string): boolean {
+  const clean = normalizePath(pagePath);
+  return clean === CODE_STORAGE_ROOT || clean.startsWith(`${CODE_STORAGE_ROOT}/`);
+}
+
 interface RawTag { tag?: string | null }
 interface RawPage {
   id: number;
@@ -312,6 +320,7 @@ export class WikiClient {
   }
 
   private cachePage(state: LocaleState, page: FullPage, updatedAt?: string): void {
+    if (isCodeStoragePath(page.path)) return;
     state.contentCache.set(page.id, {
       updatedAt: updatedAt ?? page.updatedAt,
       content: page.content,
@@ -412,6 +421,26 @@ export class WikiClient {
     return page;
   }
 
+  /**
+   * Прочитать страницу по точному пути без записи в общий contentCache и дисковый индекс.
+   * Нужен специализированным read-only инструментам со своим ограниченным кэшем:
+   * код и карточки знаний не должны попадать в неограниченный кэш обычного поиска.
+   */
+  async readPathUncached(pathInput: string, locale: string = this.config.locale): Promise<FullPage | null> {
+    const path = normalizePath(pathInput);
+    if (path === '') throw new WikiError('Пустой путь страницы.');
+    let data: { pages?: { singleByPath?: RawPage | null } };
+    try {
+      data = await this.gql<{ pages?: { singleByPath?: RawPage | null } }>(SINGLE_BY_PATH_QUERY, { path, locale });
+    } catch (error) {
+      if (isNotFound(error)) return null;
+      throw error;
+    }
+    const raw = data.pages?.singleByPath;
+    if (raw === null || raw === undefined) return null;
+    return toFull(raw, locale);
+  }
+
   private async readChunk(ids: readonly number[], locale: string): Promise<Map<number, FullPage>> {
     const aliases = ids.map((id) => `p${id}: single(id:${id}) { ${PAGE_FIELDS} }`).join(' ');
     const data = await this.gql<{ pages?: Record<string, RawPage | null> }>(`query { pages { ${aliases} } }`, {});
@@ -467,7 +496,7 @@ export class WikiClient {
 
   private async doWarm(state: LocaleState, locale: string): Promise<void> {
     const pages = await this.listPages(locale);
-    const missing = pages.filter((page) => page.isPublished && !this.isFresh(state, page));
+    const missing = pages.filter((page) => page.isPublished && !isCodeStoragePath(page.path) && !this.isFresh(state, page));
     if (missing.length === 0) return;
     const fetched = await this.readMany(missing.map((page) => page.id), locale);
     for (const meta of missing) {
@@ -519,7 +548,7 @@ export class WikiClient {
   async fullPublished(locale: string = this.config.locale): Promise<{ pages: FullPage[]; failed: number; scopeCount: number }> {
     const state = this.stateFor(locale);
     const all = await this.listPages(locale);
-    const scope = all.filter((page) => page.isPublished);
+    const scope = all.filter((page) => page.isPublished && !isCodeStoragePath(page.path));
     const { full, failed } = await this.loadFull(state, scope, locale);
     return { pages: full, failed, scopeCount: scope.length };
   }
@@ -707,6 +736,7 @@ export class WikiClient {
     const state = this.stateFor(locale);
     const all = await this.listPages(locale);
     const scope = all.filter((page) => page.isPublished
+      && !isCodeStoragePath(page.path)
       && (root === '' || page.path === root || page.path.startsWith(`${root}/`)));
     const { full, failed } = await this.loadFull(state, scope, locale);
     const outcome = searchFullPages(full, query, limit, offset);

@@ -45,6 +45,12 @@ npm start
 | `wiki_audit` | `stale_days?`, `root?` | Broken links, orphans, untagged, stale and empty pages, duplicate titles. |
 | `wiki_history` | `path` or `id`, `limit?`, `page?` | Saved page versions from Wiki.js. |
 | `wiki_diff` | `path` or `id`, `from?`, `to?`, `context?`, `max_lines?` | Line-by-line unified diff between versions or against the current text. |
+| `wiki_knowledge_search` | `query?`, `domain?`, `kind?`, `status?`, `limit?`, `offset?` | Searches compact metadata of `knowledge-card/v1` cards in `Память/Рецепты`: id, title, summary, aliases and body. Returns metadata only, without the card body or code. |
+| `wiki_knowledge_get` | `id`, `section?`, `offset?`, `max_chars?` | Reads an exact `knowledge-card/v1` card: metadata plus the Markdown body or a section, windowed with an explicit truncation flag. |
+| `wiki_knowledge_related` | `id`, `limit?` | Compact links from the `Связанные` and `Альтернативы` sections that resolve to cards; unresolved links are marked `missing`, with a same-domain fallback. |
+| `wiki_code_outline` | `corpus`, `archive`, `module?` | Metadata only for a cold `source-shard/v1` archive: modules, symbols, original line ranges and shard links. No BSL. |
+| `wiki_code_search` | `query?`, `corpus?`, `archive?`, `module?`, `limit?`, `offset?` | Searches symbol names and metadata in cold shards; results never include BSL text. |
+| `wiki_code_read` | `corpus`, `archive`, `module`, `symbol?` or `from_line?`+`to_line?`, `max_lines?`, `max_chars?` | Exact line reading: active version pointer → manifest → only the needed shards → line-number and SHA-256 verification. Returns only the requested range. |
 
 Every tool declares an `outputSchema` and returns `structuredContent` alongside the text. The optional `locale` argument reads another Wiki.js locale; each locale has its own cache and index file.
 
@@ -55,6 +61,14 @@ Every tool declares an `outputSchema` and returns `structuredContent` alongside 
 - `backup OR restore` accepts either term; `backup -postgresql` excludes pages containing `postgresql`.
 - `tag:docs backup` matches a whole tag case-insensitively (with several `tag:` filters, all must match); `path:docs/guide backup` filters by published path prefix.
 
+### Knowledge and cold code
+
+`wiki_knowledge_search`, `wiki_knowledge_get` and `wiki_knowledge_related` read only `knowledge-card/v1` cards at `Память/Рецепты/<domain>/<slug>` with flat YAML front matter (`schema`, `id`, `title`, `kind`, `status`, `domain`, `summary`, `aliases`). Service pages (`Индекс`, `Шаблон`) and pages with another schema are not cards; malformed YAML does not crash the server and stays visible in `wiki_status.knowledge`. Search normalizes case and `ё/е`, builds a compact bounded in-memory index and rebuilds it from Wiki after restart; `get` always reads the requested page fresh. Errors carry a structured `error.code` (`INVALID_ARGUMENT`, `KNOWLEDGE_NOT_FOUND`, `KNOWLEDGE_INVALID`, `SECTION_NOT_FOUND`, etc.).
+
+`wiki_code_outline`, `wiki_code_search` and `wiki_code_read` read cold evidence under the `source-shard/v1` contract: the active version pointer is `Память/Код/<corpus>/Индекс` (verified fresh by `updated_at`), the manifest is `Память/Код/<corpus>/<version>/<archive>/Манифест` (JSON or YAML in a fenced block with `schema: source-shard/v1`), and shards are pages whose lines start with the original line number `NNNNNN|text`. The manifest lists modules, symbols, line ranges and SHA-256 hashes; reading verifies every fetched shard's prefixes and SHA-256, joins a symbol across shard boundaries and never returns a partially truncated range as complete. Immutable manifests and shards use a bounded LRU (shards: 256 entries / 32 MiB; manifests: 128 / 16 MiB) and concurrent misses are coalesced with single-flight. The machine subtree `Память/Код` is excluded from full prefetch and legacy `wiki_search`/`wiki_audit`/`wiki_related`/`wiki_links`, but remains readable through `wiki_read(path)` and `wiki_tree`; the new tools are always read-only.
+
+The authoritative `source-shard/v1` manifest format is published on the Wiki page `Память/Код/Индекс`; until live pages exist the tools are verified on synthetic fixtures. An unknown `schema` returns `SCHEMA_UNSUPPORTED`, a corrupted shard returns `INTEGRITY_ERROR`, a missing version/symbol/shard returns `NOT_FOUND`, and an ambiguous symbol name returns `AMBIGUOUS_SYMBOL`.
+
 ## MCP resources and prompts
 
 - `wikijs://tree` — the published page tree as Markdown.
@@ -64,7 +78,7 @@ Every tool declares an `outputSchema` and returns `structuredContent` alongside 
 
 ## Write mode and tasks
 
-Without `WIKIJS_WRITE=1`, no write tools are registered. With it, eleven tools are added to the twelve read-only ones, for 23 in total.
+Without `WIKIJS_WRITE=1`, no write tools are registered. With it, eleven tools are added to the eighteen read-only ones, for 29 in total.
 
 | Tool | Arguments | What it does |
 |---|---|---|
@@ -280,7 +294,7 @@ In the **Add MCP server** form, fill in:
 
 Instead of a file you can add a `WIKIJS_TOKEN` row with the token as its value and mark it as **Secret**, so the value is not shown in the form. With a file it is easier to rotate the token without editing the profile.
 
-Click **Save**. DSH warns that a local command runs with your user permissions outside the sandbox; tick the acknowledgement and click **Save and run**. In the Russian UI the checkbox reads **«Я понимаю, что эта команда запускается с моими правами»** and the button **«Сохранить и запустить»**. The custom servers list will show `wikijs`; **Test connection** should report **“Connected, 12 tools”** in read-only mode or **23** with `WIKIJS_WRITE=1`.
+Click **Save**. DSH warns that a local command runs with your user permissions outside the sandbox; tick the acknowledgement and click **Save and run**. In the Russian UI the checkbox reads **«Я понимаю, что эта команда запускается с моими правами»** and the button **«Сохранить и запустить»**. The custom servers list will show `wikijs`; **Test connection** should report **“Connected, 18 tools”** in read-only mode or **29** with `WIKIJS_WRITE=1`.
 
 After that, `mcp__wikijs__wiki_tree`, `mcp__wikijs__wiki_search`, `mcp__wikijs__wiki_read` and the other tools are available in chat. For a quick check, ask the agent to call `mcp__wikijs__wiki_status`: the reply should start with `wikijs-agent-memory 2.2.0` and show read-only or write mode.
 
@@ -324,7 +338,7 @@ By default the server listens on `http://127.0.0.1:8790/mcp`. For access from ot
 | **Token** | the value from the `http-token` file (`WIKIJS_HTTP_TOKEN_FILE`), pasted into the protected field |
 | **Headers** | leave empty |
 
-Click **Save**, then optionally **Test connection**. The tool count is **12** for a read-only server or **23** when the HTTP server was started with `WIKIJS_WRITE=1`. Over HTTP, write mode is shared by all connectors and controlled by the server environment, not by the DSH form. DSH stores the bearer token as a secret; when editing, leave the field empty unless you want to change it.
+Click **Save**, then optionally **Test connection**. The tool count is **18** for a read-only server or **29** when the HTTP server was started with `WIKIJS_WRITE=1`. Over HTTP, write mode is shared by all connectors and controlled by the server environment, not by the DSH form. DSH stores the bearer token as a secret; when editing, leave the field empty unless you want to change it.
 
 Automatic HTTP connector registration on the same machine:
 

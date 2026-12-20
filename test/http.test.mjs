@@ -96,7 +96,7 @@ test('HTTP MCP: клиент по URL проходит initialize, tools/list, r
     await client.connect(transport);
     try {
       const { tools } = await client.listTools();
-      assert.equal(tools.length, 23, 'HTTP-сервер в режиме записи отдаёт 23 инструмента');
+      assert.equal(tools.length, 29, 'HTTP-сервер в режиме записи отдаёт 29 инструментов');
       assert.ok(tools.some((tool) => tool.name === 'wiki_create'));
       assert.ok(tools.some((tool) => tool.name === 'wiki_task_claim'));
       assert.ok(tools.some((tool) => tool.name === 'wiki_move'));
@@ -129,7 +129,7 @@ test('HTTP MCP: клиент по URL проходит initialize, tools/list, r
   });
 });
 
-test('HTTP MCP: два независимых клиента работают параллельно; read-only режим отдаёт 12 инструментов', async () => {
+test('HTTP MCP: два независимых клиента работают параллельно; read-only режим отдаёт 18 инструментов', async () => {
   await withHttpServer({}, async (running) => {
     const connect = async (name) => {
       const transport = new StreamableHTTPClientTransport(new URL(running.url), {
@@ -143,8 +143,8 @@ test('HTTP MCP: два независимых клиента работают п
     const second = await connect('device-two');
     try {
       const [one, two] = await Promise.all([first.listTools(), second.listTools()]);
-      assert.equal(one.tools.length, 23);
-      assert.equal(two.tools.length, 23);
+      assert.equal(one.tools.length, 29);
+      assert.equal(two.tools.length, 29);
       const [a, b] = await Promise.all([
         first.callTool({ name: 'wiki_search', arguments: { query: 'что-нибудь', locale: 'ru' } }),
         second.callTool({ name: 'wiki_task_list', arguments: {} }),
@@ -169,7 +169,7 @@ test('HTTP MCP: два независимых клиента работают п
     await client.connect(transport);
     try {
       const { tools } = await client.listTools();
-      assert.equal(tools.length, 12);
+      assert.equal(tools.length, 18);
       assert.equal(tools.some((tool) => tool.name.startsWith('wiki_task_') || ['wiki_create', 'wiki_update', 'wiki_append', 'wiki_move', 'wiki_delete', 'wiki_restore'].includes(tool.name)), false);
     } finally {
       await client.close();

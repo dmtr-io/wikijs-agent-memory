@@ -9,6 +9,11 @@ import {
   selectRecentPages, collectTags, pagesWithTag, extractLinks, relatedPages, auditPages, buildUnifiedDiff,
 } from '../dist/text.js';
 import { parseTaskPage, serializeTask, taskSlug } from '../dist/tasks.js';
+import {
+  parseKnowledgePage, parseKnowledgeQuery, searchKnowledgeCards, extractRelatedLinks, knowledgePathForId, normalizeKnowledgeText,
+} from '../dist/knowledge.js';
+import { extractCodeStructured, normalizeCodeManifest, CODE_SCHEMA } from '../dist/code.js';
+import crypto from 'node:crypto';
 
 test('pluralRu: формы числительного для страниц', () => {
   const word = (n) => pluralRu(n, 'страница', 'страницы', 'страниц');
@@ -728,4 +733,215 @@ test('parseTaskPage/serializeTask/taskSlug: front matter задач памяти
   assert.equal(withSubheading.body, '## Подзаголовок\n\n- пункт');
   assert.equal(serializeTask({ ...parsed }), content, 'сериализация после разбора даёт тот же документ');
   assert.equal(serializeTask({ ...task, body: '' }).endsWith('# Проверить "бэкап" Wiki.js\n'), true);
+});
+
+const cardPage = (slug, domain, fields, body = '# [Навык] Тест\n\n## Суть\n\nТело карточки.') => ({
+  id: 101, path: `Память/Рецепты/${domain}/${slug}`, title: 'Тестовая карточка', description: '', locale: 'ru',
+  isPublished: true, updatedAt: '2026-12-20T10:00:00.000Z', tags: ['рецепт', 'bsl', 'verified', domain],
+  content: `---\n${fields}\n---\n\n${body}`,
+});
+
+test('knowledge-card/v1: разбор front matter, id/domain/пути, массивов и ошибок', () => {
+  const page = cardPage('transactional-document-chain', 'data',
+    'schema: knowledge-card/v1\nid: data.transactional-document-chain\ntitle: "Атомарная цепочка: документы"\nkind: навык\nstatus: verified\ndomain: data\nsummary: Одна транзакция объединяет несколько документов.\naliases: ["цепочка документов", "атомарное проведение"]',
+    '# [Навык] Цепочка\n\n## Суть\n\nОдна транзакция. Ёлка и елка.');
+  const parsed = parseKnowledgePage(page);
+  assert.equal(parsed.kind, 'card');
+  assert.equal(parsed.card.id, 'data.transactional-document-chain');
+  assert.equal(parsed.card.title, 'Атомарная цепочка: документы');
+  assert.equal(parsed.card.kind, 'навык');
+  assert.equal(parsed.card.status, 'verified');
+  assert.deepEqual(parsed.card.aliases, ['цепочка документов', 'атомарное проведение']);
+  assert.match(parsed.card.body, /^# \[Навык\] Цепочка/);
+  assert.equal(parsed.card.norm.body.includes('елка и елка'), true);
+  assert.equal(knowledgePathForId('data.transactional-document-chain'), 'Память/Рецепты/data/transactional-document-chain');
+  assert.equal(knowledgePathForId('не-id'), null);
+
+  const blockArray = parseKnowledgePage(cardPage('block-array', 'data',
+    "schema: knowledge-card/v1\nid: data.block-array\ntitle: 'Одинарные кавычки'\nkind: паттерн\nstatus: draft\ndomain: data\nsummary: Кратко\naliases:\n  - 'первый'\n  - второй"));
+  assert.equal(blockArray.kind, 'card');
+  assert.deepEqual(blockArray.card.aliases, ['первый', 'второй']);
+
+  const unknown = parseKnowledgePage(cardPage('future', 'data',
+    'schema: knowledge-card/v2\nid: data.future\ntitle: Будущее\nkind: навык\nstatus: verified\ndomain: data\nsummary: s\naliases: []'));
+  assert.equal(unknown.kind, 'skipped');
+  assert.equal(unknown.code, 'UNKNOWN_SCHEMA');
+
+  const noSchema = parseKnowledgePage(cardPage('service', 'data', 'id: data.service\ntitle: Служебная'));
+  assert.equal(noSchema.kind, 'skipped');
+  assert.equal(noSchema.code, 'NO_SCHEMA');
+
+  const malformed = parseKnowledgePage({ ...page, content: '---\nid: data.broken\n  - без ключа\n---\n# Карточка' });
+  assert.equal(malformed.kind, 'invalid');
+  assert.equal(malformed.code, 'MALFORMED_YAML');
+  assert.equal(JSON.stringify(malformed).includes('без ключа'), false, 'сообщение диагностики не пересказывает содержимое');
+
+  const mismatch = parseKnowledgePage(cardPage('wrong-slug', 'data',
+    'schema: knowledge-card/v1\nid: data.other\ntitle: Тест\nkind: навык\nstatus: verified\ndomain: data\nsummary: s\naliases: []'));
+  assert.equal(mismatch.kind, 'invalid');
+  assert.equal(mismatch.code, 'INVALID_CARD');
+
+  const badKind = parseKnowledgePage(cardPage('bad-kind', 'data',
+    'schema: knowledge-card/v1\nid: data.bad-kind\ntitle: Тест\nkind: заметка\nstatus: verified\ndomain: data\nsummary: s\naliases: []'));
+  assert.equal(badKind.kind, 'invalid');
+
+  const service = parseKnowledgePage({ ...page, path: 'Память/Рецепты/Индекс', content: '# Индекс' });
+  assert.equal(service.kind, 'skipped');
+  assert.equal(service.code, 'NOT_CARD_PATH');
+});
+
+test('knowledge-card/v1: поиск по метаданным/алиасам/телу, фильтры, регистр, ё/е и ранжирование', () => {
+  const make = (slug, domain, kind, status, title, summary, aliases, body, updatedAt = '2026-12-20T10:00:00.000Z') => {
+    const parsed = parseKnowledgePage({
+      ...cardPage(slug, domain,
+        `schema: knowledge-card/v1\nid: ${domain}.${slug}\ntitle: ${JSON.stringify(title)}\nkind: ${kind}\nstatus: ${status}\ndomain: ${domain}\nsummary: ${JSON.stringify(summary)}\naliases: ${JSON.stringify(aliases)}`, body),
+      updatedAt,
+    });
+    assert.equal(parsed.kind, 'card');
+    return parsed.card;
+  };
+  const cards = [
+    make('transactional-document-chain', 'data', 'навык', 'verified', 'Атомарно создать и провести цепочку документов',
+      'Одна транзакция объединяет несколько взаимосвязанных документов.', ['цепочка документов', 'атомарное проведение'],
+      '# [Навык] Цепочка\n\n## Суть\n\nОдна транзакция объединяет реализацию, счёт-фактуру и приобретение.'),
+    make('document-tabular-section-fill-workflow', 'data', 'навык', 'draft', 'Заполнение табличной части из выбора',
+      'Заполнить строки документа из формы выбора и остатков.', ['заполнить тч', 'остатки'],
+      '# [Навык] Табличная часть\n\n## Когда применять\n\nКогда есть форма выбора. Транзакция не нужна.'),
+    make('privileged-mode', 'security', 'антипример', 'legacy-caution', 'Широкий привилегированный режим',
+      'Опасный антипример с глобальным привилегированным режимом.', ['привилегированный режим'],
+      '# [Антипример] Привилегии\n\n## Суть\n\nНе включайте привилегированный режим глобально. Транзакция не спасёт.'),
+    make('deprecated-old', 'data', 'решение', 'deprecated', 'Старое решение',
+      'Устаревшее решение для сравнения.', [], '# [Решение] Старое\n\nТранзакция и документы устарели.'),
+  ];
+  const query = (text) => parseKnowledgeQuery(text);
+  const search = (text, filters = {}, limit = 10, offset = 0) => searchKnowledgeCards(cards, query(text), filters, limit, offset);
+
+  const exact = search('transactional-document-chain');
+  assert.equal(exact.hits[0].card.id, 'data.transactional-document-chain');
+  assert.equal(search('цепочка документов').hits[0].card.id, 'data.transactional-document-chain', 'совпадение в алиасе');
+  assert.equal(search('АТОМАРНОЕ ПРОВЕДЕНИЕ').hits[0].card.id, 'data.transactional-document-chain', 'регистр не важен');
+  assert.equal(search('елка').totalMatched, 0);
+  assert.equal(search('ёлка').totalMatched, 0);
+
+  const all = search('транзакция');
+  assert.ok(all.totalMatched >= 3);
+  assert.equal(all.hits[0].card.status, 'verified', 'verified выше legacy-caution/draft при близком совпадении');
+
+  const phrase = search('"атомарное проведение"');
+  assert.equal(phrase.totalMatched, 1);
+  assert.equal(phrase.hits[0].card.id, 'data.transactional-document-chain');
+
+  const filteredStatus = search('', { statuses: ['verified'] });
+  assert.deepEqual(filteredStatus.hits.map((hit) => hit.card.id), ['data.transactional-document-chain']);
+  const filteredDomain = search('транзакция', { domains: ['data'] });
+  assert.ok(filteredDomain.hits.every((hit) => hit.card.domain === 'data'));
+  const filteredKind = search('транзакция', { kinds: ['антипример'] });
+  assert.deepEqual(filteredKind.hits.map((hit) => hit.card.id), ['security.privileged-mode']);
+  const filteredMulti = search('документы', { statuses: ['verified', 'deprecated'] });
+  assert.equal(filteredMulti.totalMatched, 2);
+  const paged = search('документы', {}, 1, 1);
+  assert.equal(paged.hits.length, 1);
+  assert.equal(paged.totalMatched, 3);
+  assert.equal(search('совсем-несуществующий-термин').totalMatched, 0);
+  assert.equal(normalizeKnowledgeText('Ёжик'), 'ежик');
+});
+
+test('knowledge-card/v1: ссылки связанных и альтернатив', () => {
+  const body = [
+    '# [Навык] Карточка', '',
+    '## Связанные', '- [Другая карточка](data.other-card) — подробнее',
+    '- Память/Рецепты/security/privileged-mode', '- missing.card', '- https://example.org/not-card',
+    '- [[U_FAKE12345]]', '- повтор data.other-card', '',
+    '## Альтернативы', '1. [[security/anti-pattern]]',
+    '2. data.legacy-card', '', '## Другое', '- data.not-related', '',
+  ].join('\n');
+  const links = extractRelatedLinks(body);
+  assert.deepEqual(links.map((item) => `${item.relation}:${item.target}`), [
+    'related:data.other-card',
+    'related:Память/Рецепты/security/privileged-mode',
+    'related:missing.card',
+    'alternative:data.legacy-card',
+  ]);
+});
+
+test('source-shard/v1: JSON/YAML манифест, выбор архива из манифеста версии и ошибки схемы', () => {
+  const lines = ['Первая строка', 'Вторая строка', 'Третья строка'];
+  const shardHash = crypto.createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex');
+  const yaml = [
+    '# [Манифест] demo',
+    '',
+    '```yaml',
+    'schema: source-shard/v1',
+    'corpus: demo',
+    'version: 2026-12-20',
+    'archive: "7"',
+    'object:',
+    '  kind: externalDataProcessor',
+    '  name: "Демо-обработка"',
+    'modules:',
+    '  - id: M01',
+    '    role: object',
+    '    relativePath: Ext/ObjectModule.bsl',
+    '    lineCount: 3',
+    '    sha256: "' + 'a'.repeat(64) + '"',
+    '    shards:',
+    '      - id: Шард-001',
+    '        path: Память/Код/demo/2026-12-20/7/M01/Шард-001',
+    '        startLine: 1',
+    '        endLine: 3',
+    '        sha256: "' + shardHash + '"',
+    '    symbols:',
+    '      - name: ДемоМетод',
+    '        kind: процедура',
+    '        startLine: 1',
+    '        endLine: 3',
+    '        aliases: ["демо пример"]',
+    '      - name: ЭкспортнаяФункция',
+    '        kind: функция',
+    '        async: true',
+    '        export: true',
+    '        startLine: 2',
+    '        endLine: 3',
+    '```',
+  ].join('\n');
+  const raw = extractCodeStructured(yaml, 'Память/Код/demo/2026-12-20/7/Манифест');
+  assert.equal(raw.schema, CODE_SCHEMA);
+  const manifest = normalizeCodeManifest(raw, {
+    corpus: 'demo', version: '2026-12-20', archive: '7',
+    path: 'Память/Код/demo/2026-12-20/7/Манифест', updatedAt: '2026-12-20T12:00:00.000Z',
+  });
+  assert.equal(manifest.objectName, 'Демо-обработка');
+  assert.equal(manifest.modules.length, 1);
+  assert.equal(manifest.modules[0].id, 'M01');
+  assert.equal(manifest.modules[0].lineCount, 3);
+  assert.equal(manifest.modules[0].shards[0].sha256, shardHash);
+  assert.deepEqual(manifest.modules[0].symbols.map((symbol) => [symbol.name, symbol.kind, symbol.async, symbol.export]), [
+    ['ДемоМетод', 'procedure', false, false],
+    ['ЭкспортнаяФункция', 'function', true, true],
+  ]);
+  assert.equal(manifest.modules[0].symbols[0].parts.length, 1);
+  assert.equal(manifest.modules[0].symbols[0].parts[0].shardPath, 'Память/Код/demo/2026-12-20/7/M01/Шард-001');
+
+  const versionRaw = extractCodeStructured([
+    '```json wiki-code-manifest',
+    JSON.stringify({
+      schema: 'source-shard/v1', corpus: 'demo', version: '2026-12-20',
+      archives: [{ code: '7', modules: [{ id: 'M01', lineCount: 0, shards: [], symbols: [] }] }],
+    }),
+    '```',
+  ].join('\n'), 'Память/Код/demo/2026-12-20/Манифест');
+  const selected = normalizeCodeManifest(versionRaw, {
+    corpus: 'demo', version: '2026-12-20', archive: '7',
+    path: 'Память/Код/demo/2026-12-20/Манифест', updatedAt: '2026-12-20T12:00:00.000Z',
+  });
+  assert.equal(selected.modules[0].id, 'M01');
+
+  assert.throws(
+    () => extractCodeStructured('```json\n{"schema":"source-shard/v2"}\n```', 'Память/Код/demo/2026-12-20/7/Манифест'),
+    (error) => error?.code === 'SCHEMA_UNSUPPORTED',
+  );
+  assert.throws(
+    () => extractCodeStructured('# Просто инструкция без блока', 'Память/Код/Индекс'),
+    (error) => error?.code === 'MALFORMED_PAGE',
+  );
 });

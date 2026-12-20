@@ -11,6 +11,8 @@ import {
   pagesWithTag, pluralRu, relatedPages, selectRecentPages, type PageLink, type PageMeta,
 } from './text.js';
 import { WikiClient } from './wiki.js';
+import { CodeRepository, registerCodeTools } from './code.js';
+import { KnowledgeRepository, registerKnowledgeTools } from './knowledge.js';
 import { registerTaskTools } from './tasks.js';
 import { registerWriteTools } from './write.js';
 
@@ -237,6 +239,23 @@ const statusOutputSchema = z.object({
     contentEntries: z.number().int(),
     warmDone: z.boolean(),
   }),
+  knowledge: z.object({
+    indexed: z.number().int(),
+    invalid: z.number().int(),
+    skipped: z.number().int(),
+    skippedSchema: z.number().int(),
+    invalidItems: z.array(z.object({
+      path: z.string(),
+      code: z.string(),
+      message: z.string(),
+    })),
+    builtAt: z.string().nullable(),
+    cacheEntries: z.number().int(),
+    cacheBytes: z.number().int(),
+    maxCards: z.number().int(),
+    maxBytes: z.number().int(),
+    lastError: z.string().nullable(),
+  }),
   indexFile: z.string().nullable(),
   write: z.object({
     enabled: z.boolean(),
@@ -306,6 +325,10 @@ const diffOutputSchema = z.object({
 
 export function createWikiServer(client: WikiClient, config: ServerConfig): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+  const knowledge = new KnowledgeRepository(client);
+  registerKnowledgeTools(server, config, knowledge);
+  const code = new CodeRepository(client);
+  registerCodeTools(server, config, code);
 
   server.registerTool('wiki_tree', {
     title: 'Дерево страниц Wiki.js',
@@ -664,6 +687,7 @@ export function createWikiServer(client: WikiClient, config: ServerConfig): McpS
         wiki = { reachable: false, latencyMs: null, pages: null, published: null, error: error instanceof Error ? error.message : String(error) };
       }
       const tokenSource = describeTokenSource(config);
+      const knowledgeDiagnostics = knowledge.diagnostics(targetLocale);
       const structured = {
         server: SERVER_NAME,
         version: SERVER_VERSION,
@@ -677,6 +701,7 @@ export function createWikiServer(client: WikiClient, config: ServerConfig): McpS
           contentEntries: cache.contentEntries,
           warmDone: cache.warmDone,
         },
+        knowledge: knowledgeDiagnostics,
         indexFile: cache.indexFile,
         write: {
           enabled: config.writeEnabled,
@@ -693,6 +718,9 @@ export function createWikiServer(client: WikiClient, config: ServerConfig): McpS
           : `Wiki.js: недоступна — ${wiki.error}`,
         `Кэш: список ${cache.metaCached ? `в кэше (возраст ${cache.metaAgeMs} мс)` : 'ещё не загружен'}, `
           + `текстов в памяти: ${cache.contentEntries}, прогрев ${cache.warmDone ? 'запускался' : 'не запускался'}`,
+        `Знания: ${knowledgeDiagnostics.indexed} карточек в индексе, `
+          + `${knowledgeDiagnostics.invalid} повреждённых, `
+          + `${knowledgeDiagnostics.skippedSchema} с неизвестной схемой`,
         `Индекс на диске: ${cache.indexFile ?? 'отключён (WIKIJS_INDEX_FILE=off)'}`,
         config.writeEnabled
           ? `Запись: включена; пространства: ${config.writePrefixes.join(', ')}; задачи: ${config.tasksPrefix}; резервные копии: ${config.backupDir}`

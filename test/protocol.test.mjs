@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -219,11 +220,12 @@ test('MCP-протокол: инструменты, поиск, чтение, о
   const fake = await startFakeWiki();
   const { client, getStderr } = await startClient(fake.port);
   try {
-    await t.test('tools/list: двенадцать инструментов только для чтения', async () => {
+    await t.test('tools/list: восемнадцать инструментов только для чтения', async () => {
       const { tools } = await client.listTools();
       assert.deepEqual(tools.map((tool) => tool.name).sort(), [
-        'wiki_audit', 'wiki_diff', 'wiki_history', 'wiki_links', 'wiki_read', 'wiki_read_many', 'wiki_recent', 'wiki_related',
-        'wiki_search', 'wiki_status', 'wiki_tags', 'wiki_tree',
+        'wiki_audit', 'wiki_code_outline', 'wiki_code_read', 'wiki_code_search', 'wiki_diff', 'wiki_history',
+        'wiki_knowledge_get', 'wiki_knowledge_related', 'wiki_knowledge_search',
+        'wiki_links', 'wiki_read', 'wiki_read_many', 'wiki_recent', 'wiki_related', 'wiki_search', 'wiki_status', 'wiki_tags', 'wiki_tree',
       ]);
       for (const tool of tools) {
         assert.equal(tool.annotations?.readOnlyHint, true);
@@ -1156,7 +1158,7 @@ test('нет токена: подсказка про файл и WIKIJS_TOKEN, �
   const { client } = await startClient(fake.port, { WIKIJS_TOKEN: '', WIKIJS_TOKEN_FILE: missingFile });
   try {
     const { tools } = await client.listTools();
-    assert.equal(tools.length, 12);
+    assert.equal(tools.length, 18);
     const result = await client.callTool({ name: 'wiki_tree', arguments: {} });
     assert.equal(result.isError, true);
     assert.match(textOf(result), /Токен Wiki\.js не прочитан.*WIKIJS_TOKEN/s);
@@ -1245,7 +1247,9 @@ test('режим записи: создание, правка с блокиро�
   try {
     const { tools } = await client.listTools();
     assert.deepEqual(tools.map((tool) => tool.name).sort(), [
-      'wiki_append', 'wiki_audit', 'wiki_create', 'wiki_delete', 'wiki_diff', 'wiki_history', 'wiki_links', 'wiki_move', 'wiki_read', 'wiki_read_many',
+      'wiki_append', 'wiki_audit', 'wiki_code_outline', 'wiki_code_read', 'wiki_code_search', 'wiki_create', 'wiki_delete',
+      'wiki_diff', 'wiki_history', 'wiki_knowledge_get', 'wiki_knowledge_related',
+      'wiki_knowledge_search', 'wiki_links', 'wiki_move', 'wiki_read', 'wiki_read_many',
       'wiki_recent', 'wiki_related', 'wiki_search', 'wiki_status', 'wiki_tags', 'wiki_task_claim', 'wiki_task_complete',
       'wiki_task_create', 'wiki_task_list', 'wiki_task_update', 'wiki_tree', 'wiki_update', 'wiki_restore',
     ].sort());
@@ -1741,5 +1745,614 @@ test('режим записи: память задач wiki_task_* с аренд
     await client.close();
     await new Promise((resolve) => fake.server.close(resolve));
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function knowledgeCardPage(idNumber, domain, slug, frontMatter, body, updatedAt = '2026-12-20T10:00:00.000Z') {
+  return {
+    id: idNumber,
+    path: `Память/Рецепты/${domain}/${slug}`,
+    title: `${domain}.${slug}`,
+    description: '',
+    locale: 'ru',
+    isPublished: true,
+    updatedAt,
+    tags: ['рецепт', 'bsl', domain],
+    content: `---\n${frontMatter}\n---\n\n${body}`,
+  };
+}
+
+const KNOWLEDGE_PAGES = [
+  knowledgeCardPage(101, 'data', 'transactional-document-chain',
+    'schema: knowledge-card/v1\nid: data.transactional-document-chain\n'
+    + 'title: "Атомарно создать и провести цепочку документов"\nkind: навык\nstatus: verified\ndomain: data\n'
+    + 'summary: "Одна транзакция объединяет несколько взаимосвязанных документов."\n'
+    + 'aliases: ["цепочка документов", "атомарное проведение"]',
+    '# [Навык] Атомарная цепочка\n\n'
+    + '## Когда применять\n\nКогда нужно атомарно провести несколько документов. ТЕЛО_МАРКЕР_ЦЕПОЧКА\n\n'
+    + '## Суть\n\nОдна транзакция объединяет реализацию, счёт-фактуру и приобретение. Ёлка.\n\n'
+    + '## Связанные\n\n- [Табличная часть](data.document-tabular-section-fill-workflow)\n'
+    + '- [Несуществующая](data.missing-card)\n- Память/Рецепты/security/privileged-mode\n\n'
+    + '## Альтернативы\n\n- [Старое решение](data.deprecated-old)\n\n'
+    + '## Доказательства\n\nСмотрите Память/Код/нечитаемый-путь — автоматически не читается.'),
+  knowledgeCardPage(102, 'data', 'document-tabular-section-fill-workflow',
+    'schema: knowledge-card/v1\nid: data.document-tabular-section-fill-workflow\n'
+    + 'title: Заполнение табличной части из выбора\nkind: навык\nstatus: draft\ndomain: data\n'
+    + 'summary: Заполнить строки документа из формы выбора и остатков.\n'
+    + 'aliases: ["заполнить тч", "остатки"]',
+    '# [Навык] Табличная часть\n\n## Суть\n\nКратко о заполнении табличной части. ТЕЛО_МАРКЕР_ТЧ\n\n'
+    + '## Длинный раздел\n\n' + Array.from({ length: 12 }, (_, index) => `Строка ${index + 1}: текст для проверки окна чтения.`).join('\n')
+    + '\n\n## Хвост\n\nФИНАЛЬНАЯ_МЕТКА_ТЧ.'),
+  knowledgeCardPage(103, 'security', 'privileged-mode',
+    'schema: knowledge-card/v1\nid: security.privileged-mode\n'
+    + 'title: Широкий привилегированный режим\nkind: антипример\nstatus: legacy-caution\ndomain: security\n'
+    + 'summary: Опасный антипример с глобальным привилегированным режимом.\n'
+    + 'aliases: ["привилегированный режим"]',
+    '# [Антипример] Привилегии\n\n## Суть\n\nНе включайте привилегированный режим глобально. Транзакция не спасёт.'),
+  knowledgeCardPage(104, 'data', 'deprecated-old',
+    'schema: knowledge-card/v1\nid: data.deprecated-old\n'
+    + 'title: Старое решение\nkind: решение\nstatus: deprecated\ndomain: data\n'
+    + 'summary: Устаревшее решение для сравнения.\naliases: []',
+    '# [Решение] Старое\n\nТранзакция и документы устарели.'),
+  knowledgeCardPage(105, 'data', 'broken-yaml',
+    'schema: knowledge-card/v1\nid: data.broken-yaml\n  - плохо',
+    '# СекретнаяКарточка\n\nНЕ_ДОЛЖНО_ПОПАСТЬ_В_ДИАГНОСТИКУ'),
+  knowledgeCardPage(106, 'data', 'future-card',
+    'schema: knowledge-card/v2\nid: data.future-card\ntitle: Будущее\nkind: навык\nstatus: verified\ndomain: data\nsummary: s\naliases: []',
+    '# Будущая карточка\n\nНЕ_ДОЛЖНО_ПОПАСТЬ_В_ВЫДАЧУ'),
+  {
+    id: 107, path: 'Память/Рецепты/Индекс', title: 'Индекс рецептов', description: '', locale: 'ru',
+    isPublished: true, updatedAt: '2026-12-20T10:00:00.000Z', tags: ['индекс'],
+    content: '# Индекс\n\nСлужебная страница, не карточка. НЕ_ДОЛЖНО_ПОПАСТЬ_В_ВЫДАЧУ',
+  },
+  {
+    id: 108, path: 'Память/Рецепты/data/no-frontmatter', title: 'Без схемы', description: '', locale: 'ru',
+    isPublished: true, updatedAt: '2026-12-20T10:00:00.000Z', tags: [],
+    content: '# Без front matter\n\nНЕ_ДОЛЖНО_ПОПАСТЬ_В_ВЫДАЧУ',
+  },
+];
+
+test('P0: знания knowledge-card/v1 — поиск, чтение, связи, кэш, диагностика и single-flight', async () => {
+  const fake = await startFakeWiki(KNOWLEDGE_PAGES);
+  const { client } = await startClient(fake.port, { WIKIJS_PREFETCH: '0', WIKIJS_CACHE_TTL_MS: '5000' });
+  let secondClient;
+  try {
+    const parseRequest = (entry) => JSON.parse(entry.body);
+    const singleByPathRequests = (cardPath) => fake.seen.filter((entry) => {
+      if (entry.method !== 'POST') return false;
+      const parsed = parseRequest(entry);
+      return String(parsed.query).includes('singleByPath') && parsed.variables?.path === cardPath;
+    }).length;
+
+    const [first, second, third] = await Promise.all([
+      client.callTool({ name: 'wiki_knowledge_search', arguments: { query: 'транзакция' } }),
+      client.callTool({ name: 'wiki_knowledge_search', arguments: { query: 'транзакция' } }),
+      client.callTool({ name: 'wiki_knowledge_search', arguments: { query: 'транзакция' } }),
+    ]);
+    for (const result of [first, second, third]) {
+      assert.notEqual(result.isError, true, textOf(result));
+      assert.ok(Array.isArray(result.structuredContent.items));
+      assert.equal(result.structuredContent.items[0].id, 'data.transactional-document-chain');
+      assert.equal(result.structuredContent.items[0].status, 'verified');
+      assert.equal(result.structuredContent.items[0].domain, 'data');
+      assert.equal(typeof result.structuredContent.items[0].updated_at, 'string');
+      assert.equal(typeof result.structuredContent.items[0].path, 'string');
+      assert.ok(Array.isArray(result.structuredContent.items[0].tags));
+      const serialized = JSON.stringify(result.structuredContent);
+      assert.equal(serialized.includes('ТЕЛО_МАРКЕР_ЦЕПОЧКА'), false, 'поиск не возвращает тело карточки');
+      assert.equal(serialized.includes('НЕ_ДОЛЖНО_ПОПАСТЬ_В_ВЫДАЧУ'), false, 'битые и чужие схемы не попадают в выдачу');
+      assert.equal(textOf(result).includes('ТЕЛО_МАРКЕР_ЦЕПОЧКА'), false);
+    }
+    assert.equal(singleByPathRequests('Память/Рецепты/data/transactional-document-chain'), 1, 'одновременные холодные запросы читают карточку один раз');
+    const beforeSecond = fake.seen.length;
+    const cached = await client.callTool({ name: 'wiki_knowledge_search', arguments: { query: 'транзакция' } });
+    assert.notEqual(cached.isError, true, textOf(cached));
+    assert.equal(fake.seen.length, beforeSecond, 'повторный поиск в пределах TTL не ходит в Wiki');
+
+    const alias = await client.callTool({ name: 'wiki_knowledge_search', arguments: { query: 'атомарное проведение' } });
+    assert.equal(alias.structuredContent.items[0].id, 'data.transactional-document-chain');
+    const yo = await client.callTool({ name: 'wiki_knowledge_search', arguments: { query: 'елка' } });
+    assert.equal(yo.structuredContent.items[0].id, 'data.transactional-document-chain', 'ё/е нормализуется');
+    const filtered = await client.callTool({ name: 'wiki_knowledge_search', arguments: { query: '', domain: ['data'], status: 'verified' } });
+    assert.notEqual(filtered.isError, true, textOf(filtered));
+    assert.deepEqual(filtered.structuredContent.items.map((item) => item.id), ['data.transactional-document-chain']);
+    assert.deepEqual(filtered.structuredContent.filters, { domain: ['data'], kind: [], status: ['verified'] });
+    const emptyWithoutFilter = await client.callTool({ name: 'wiki_knowledge_search', arguments: { query: '   ' } });
+    assert.equal(emptyWithoutFilter.isError, true);
+    assert.equal(emptyWithoutFilter.structuredContent.error.code, 'INVALID_ARGUMENT');
+    const tooLarge = await client.callTool({ name: 'wiki_knowledge_search', arguments: { query: 'транзакция', limit: 51 } });
+    assert.equal(tooLarge.isError, true);
+    assert.equal(tooLarge.structuredContent.error.code, 'INVALID_ARGUMENT');
+    const badKind = await client.callTool({ name: 'wiki_knowledge_search', arguments: { query: 'транзакция', kind: 'нет-такого' } });
+    assert.equal(badKind.isError, true);
+    assert.equal(badKind.structuredContent.error.code, 'INVALID_ARGUMENT');
+    const paged = await client.callTool({ name: 'wiki_knowledge_search', arguments: { query: 'транзакция', limit: 1, offset: 1 } });
+    assert.equal(paged.structuredContent.items.length, 1);
+    assert.equal(paged.structuredContent.hasMore, true);
+    assert.equal(paged.structuredContent.nextOffset, 2);
+
+    const full = await client.callTool({ name: 'wiki_knowledge_get', arguments: { id: 'data.transactional-document-chain' } });
+    assert.notEqual(full.isError, true, textOf(full));
+    assert.equal(full.structuredContent.id, 'data.transactional-document-chain');
+    assert.equal(full.structuredContent.title, 'Атомарно создать и провести цепочку документов');
+    assert.equal(full.structuredContent.status, 'verified');
+    assert.deepEqual(full.structuredContent.aliases, ['цепочка документов', 'атомарное проведение']);
+    assert.match(full.structuredContent.content, /^# \[Навык\] Атомарная цепочка/);
+    assert.equal(full.structuredContent.content.includes('schema: knowledge-card/v1'), false, 'front matter не дублируется в теле');
+    assert.match(full.structuredContent.content, /ТЕЛО_МАРКЕР_ЦЕПОЧКА/);
+    assert.equal(full.structuredContent.truncated, false);
+    assert.equal(full.structuredContent.hasMore, false);
+    assert.equal(full.structuredContent.nextOffset, null);
+
+    const section = await client.callTool({ name: 'wiki_knowledge_get', arguments: { id: 'data.transactional-document-chain', section: 'суть' } });
+    assert.notEqual(section.isError, true, textOf(section));
+    assert.equal(section.structuredContent.section, 'Суть');
+    assert.match(section.structuredContent.content, /^## Суть/);
+    assert.equal(section.structuredContent.content.includes('ТЕЛО_МАРКЕР_ЦЕПОЧКА'), false);
+    const unknownSection = await client.callTool({ name: 'wiki_knowledge_get', arguments: { id: 'data.transactional-document-chain', section: 'Нет такого' } });
+    assert.equal(unknownSection.isError, true);
+    assert.equal(unknownSection.structuredContent.error.code, 'SECTION_NOT_FOUND');
+
+    const window1 = await client.callTool({
+      name: 'wiki_knowledge_get',
+      arguments: { id: 'data.document-tabular-section-fill-workflow', section: 'Длинный раздел', max_chars: 60 },
+    });
+    assert.notEqual(window1.isError, true, textOf(window1));
+    assert.equal(window1.structuredContent.truncated, true);
+    assert.equal(window1.structuredContent.hasMore, true);
+    assert.equal(window1.structuredContent.nextOffset, window1.structuredContent.end);
+    const window2 = await client.callTool({
+      name: 'wiki_knowledge_get',
+      arguments: { id: 'data.document-tabular-section-fill-workflow', section: 'Длинный раздел', offset: window1.structuredContent.nextOffset, max_chars: 60 },
+    });
+    assert.notEqual(window2.isError, true, textOf(window2));
+    assert.equal(window2.structuredContent.offset, window1.structuredContent.end);
+    assert.equal(window2.structuredContent.content, window1.structuredContent.content ? (await client.callTool({
+      name: 'wiki_knowledge_get',
+      arguments: { id: 'data.document-tabular-section-fill-workflow', section: 'Длинный раздел', max_chars: 2000 },
+    })).structuredContent.content.slice(window2.structuredContent.offset, window2.structuredContent.end) : '');
+
+    const missing = await client.callTool({ name: 'wiki_knowledge_get', arguments: { id: 'data.missing-card' } });
+    assert.equal(missing.isError, true);
+    assert.equal(missing.structuredContent.error.code, 'KNOWLEDGE_NOT_FOUND');
+    assert.match(textOf(missing), /не найдено/);
+    const future = await client.callTool({ name: 'wiki_knowledge_get', arguments: { id: 'data.future-card' } });
+    assert.equal(future.isError, true);
+    assert.equal(future.structuredContent.error.code, 'KNOWLEDGE_NOT_FOUND');
+    const broken = await client.callTool({ name: 'wiki_knowledge_get', arguments: { id: 'data.broken-yaml' } });
+    assert.equal(broken.isError, true);
+    assert.equal(broken.structuredContent.error.code, 'KNOWLEDGE_INVALID');
+    assert.match(textOf(broken), /не найдено/);
+    assert.equal(textOf(broken).includes('СекретнаяКарточка'), false);
+    const arbitrary = await client.callTool({ name: 'wiki_knowledge_get', arguments: { id: 'Память/Реестр/что-угодно' } });
+    assert.equal(arbitrary.isError, true);
+
+    const related = await client.callTool({ name: 'wiki_knowledge_related', arguments: { id: 'data.transactional-document-chain' } });
+    assert.notEqual(related.isError, true, textOf(related));
+    const relatedItems = related.structuredContent.items;
+    assert.ok(relatedItems.some((item) => item.id === 'data.document-tabular-section-fill-workflow' && item.relation === 'related' && item.missing === false));
+    assert.ok(relatedItems.some((item) => item.id === 'security.privileged-mode' && item.relation === 'related'));
+    assert.ok(relatedItems.some((item) => item.id === 'data.deprecated-old' && item.relation === 'alternative'));
+    assert.ok(relatedItems.some((item) => item.missing === true && item.target === 'data.missing-card'));
+    assert.equal(JSON.stringify(related.structuredContent).includes('ТЕЛО_МАРКЕР'), false, 'связи не возвращают тело');
+    const fallback = await client.callTool({ name: 'wiki_knowledge_related', arguments: { id: 'data.document-tabular-section-fill-workflow', limit: 2 } });
+    assert.notEqual(fallback.isError, true, textOf(fallback));
+    assert.equal(fallback.structuredContent.items.length, 2);
+    assert.ok(fallback.structuredContent.items.every((item) => item.relation === 'same-domain' || item.relation === 'related'));
+    assert.ok(fallback.structuredContent.items.some((item) => item.relation === 'same-domain'));
+
+    const status = await client.callTool({ name: 'wiki_status', arguments: {} });
+    assert.notEqual(status.isError, true, textOf(status));
+    assert.equal(status.structuredContent.knowledge.indexed, 4);
+    assert.equal(status.structuredContent.knowledge.invalid, 1);
+    assert.equal(status.structuredContent.knowledge.skippedSchema, 1);
+    assert.ok(status.structuredContent.knowledge.invalidItems.some((item) => item.path === 'Память/Рецепты/data/broken-yaml'));
+    assert.equal(JSON.stringify(status.structuredContent.knowledge).includes('НЕ_ДОЛЖНО_ПОПАСТЬ_В_ДИАГНОСТИКУ'), false);
+
+    // Новый процесс восстанавливает индекс из Wiki, а не из локального файла;
+    // на нём же проверяем обновление по updated_at после TTL.
+    const restarted = await startClient(fake.port, { WIKIJS_PREFETCH: '0', WIKIJS_CACHE_TTL_MS: '30' });
+    secondClient = restarted.client;
+    const restored = await secondClient.callTool({ name: 'wiki_knowledge_search', arguments: { query: 'атомарное проведение' } });
+    assert.notEqual(restored.isError, true, textOf(restored));
+    assert.equal(restored.structuredContent.items[0].id, 'data.transactional-document-chain');
+    const cardPath = 'Память/Рецепты/data/deprecated-old';
+    const beforeUpdateReads = singleByPathRequests(cardPath);
+    const readsBefore = singleByPathRequests('Память/Рецепты/data/transactional-document-chain');
+    const target = fake.pages.find((page) => page.path === cardPath);
+    target.content = target.content.replace('Транзакция и документы устарели.', 'ОБНОВЛЕННЫЙ_МАРКЕР_КАРТОЧКИ');
+    target.title = 'Старое решение';
+    target.updatedAt = '2026-12-20T11:00:00.000Z';
+    let updated;
+    for (let attempt = 0; attempt < 120; attempt += 1) {
+      updated = await secondClient.callTool({ name: 'wiki_knowledge_search', arguments: { query: 'обновленный_маркер_карточки' } });
+      if (updated.structuredContent?.items?.some((item) => item.id === 'data.deprecated-old')) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(updated.structuredContent.items.some((item) => item.id === 'data.deprecated-old'));
+    assert.equal(singleByPathRequests(cardPath), beforeUpdateReads + 1, 'изменённая карточка перечитана');
+    assert.equal(singleByPathRequests('Память/Рецепты/data/transactional-document-chain'), readsBefore, 'неизменённая карточка не перечитывается');
+    assert.equal(fake.seen.some((entry) => entry.method === 'POST' && /\bmutation\b/u.test(String(parseRequest(entry).query))), false, 'P0 не пишет в Wiki');
+  } finally {
+    await client.close();
+    if (secondClient !== undefined) await secondClient.close();
+    await new Promise((resolve) => fake.server.close(resolve));
+  }
+});
+
+test('P0 нагрузочный smoke: 40 параллельных search/get без ошибок и шторма GraphQL', async () => {
+  const fake = await startFakeWiki(KNOWLEDGE_PAGES);
+  const { client } = await startClient(fake.port, { WIKIJS_PREFETCH: '0', WIKIJS_CACHE_TTL_MS: '5000' });
+  try {
+    const singleByPathRequests = (cardPath) => fake.seen.filter((entry) => {
+      if (entry.method !== 'POST') return false;
+      try {
+        const parsed = JSON.parse(entry.body);
+        return String(parsed.query).includes('singleByPath') && parsed.variables?.path === cardPath;
+      } catch {
+        return false;
+      }
+    }).length;
+    const targetPath = 'Память/Рецепты/data/transactional-document-chain';
+    const searches = await Promise.all(Array.from({ length: 30 }, (_, index) => client.callTool({
+      name: 'wiki_knowledge_search',
+      arguments: { query: index % 3 === 0 ? 'документы' : index % 3 === 1 ? 'транзакция' : 'атомарное проведение', limit: 5 },
+    })));
+    for (const result of searches) {
+      assert.notEqual(result.isError, true, textOf(result));
+      assert.ok(Array.isArray(result.structuredContent.items));
+      assert.equal(JSON.stringify(result.structuredContent).includes('ТЕЛО_МАРКЕР'), false);
+    }
+    assert.equal(singleByPathRequests(targetPath), 1, 'холодные параллельные search читают карточку один раз');
+    const readsBefore = singleByPathRequests(targetPath);
+    const gets = await Promise.all(Array.from({ length: 20 }, () => client.callTool({
+      name: 'wiki_knowledge_get', arguments: { id: 'data.transactional-document-chain' },
+    })));
+    for (const result of gets) {
+      assert.notEqual(result.isError, true, textOf(result));
+      assert.equal(result.structuredContent.id, 'data.transactional-document-chain');
+      assert.match(result.structuredContent.content, /ТЕЛО_МАРКЕР_ЦЕПОЧКА/);
+    }
+    assert.equal(singleByPathRequests(targetPath), readsBefore + 1, 'одновременные get одной карточки объединены single-flight');
+    assert.equal(fake.seen.some((entry) => entry.method === 'POST' && /\bmutation\b/u.test(String(JSON.parse(entry.body).query))), false);
+    const status = await client.callTool({ name: 'wiki_status', arguments: {} });
+    assert.notEqual(status.isError, true, textOf(status));
+    assert.ok(status.structuredContent.knowledge.cacheEntries <= status.structuredContent.knowledge.maxCards);
+    assert.ok(status.structuredContent.knowledge.cacheBytes <= status.structuredContent.knowledge.maxBytes);
+  } finally {
+    await client.close();
+    await new Promise((resolve) => fake.server.close(resolve));
+  }
+});
+
+function codeTestPages() {
+  const sha = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+  const page = (idNumber, pagePath, content, updatedAt = '2026-12-20T12:00:00.000Z') => ({
+    id: idNumber, path: pagePath, title: pagePath.split('/').pop(), description: '', locale: 'ru',
+    isPublished: true, updatedAt, tags: ['код'], content,
+  });
+  const structured = (schemaObject, language = 'json') => `# Служебная страница\n\n\`\`\`${language} source-shard\n${JSON.stringify(schemaObject, null, 2)}\n\`\`\`\n`;
+  const shardContent = (title, startLine, lines) => [
+    `# [Код] ${title}`, '',
+    '```bsl source-shard-shard',
+    ...lines.map((text, index) => `${String(startLine + index).padStart(6, '0')}|${text}`),
+    '```', '',
+  ].join('\n');
+  const m01Lines = Array.from({ length: 160 }, (_, index) => {
+    const n = index + 1;
+    if (n === 5) return 'Процедура ДемоМетод()';
+    if (n === 30) return 'Процедура Дубль()';
+    if (n === 40) return 'Процедура Дубль()';
+    if (n === 50) return 'Асинх Процедура АсинхМетод()';
+    if (n === 70) return 'Функция ГраничныйМетод() Экспорт';
+    if (n === 72) return '\tДемо-строка 72: КОД_МАРКЕР_M01_72 с табуляцией   ';
+    if (n === 73) return '';
+    return `Демо-строка ${n}: код модуля M01.`;
+  });
+  const m02Lines = Array.from({ length: 20 }, (_, index) => `Демо-строка ${index + 1}: код модуля M02.`);
+  const shardM01Path1 = 'Память/Код/audit-dsh/2026-12-20/71/M01/Шард-001';
+  const shardM01Path2 = 'Память/Код/audit-dsh/2026-12-20/71/M01/Шард-002';
+  const shardM02Path = 'Память/Код/audit-dsh/2026-12-20/71/M02/Шард-001';
+  const m01Part1 = { id: 'Шард-001', path: shardM01Path1, startLine: 1, endLine: 80, sha256: sha(m01Lines.slice(0, 80).join('\n')) };
+  const m01Part2 = { id: 'Шард-002', path: shardM01Path2, startLine: 81, endLine: 160, sha256: sha(m01Lines.slice(80).join('\n')) };
+  const m02Part = { id: 'Шард-001', path: shardM02Path, startLine: 1, endLine: 20, sha256: sha(m02Lines.join('\n')) };
+  const archiveManifest = {
+    schema: 'source-shard/v1',
+    corpus: 'audit-dsh',
+    version: '2026-12-20',
+    archive: '71',
+    sha256: sha('demo archive binary'),
+    object: { kind: 'externalDataProcessor', name: 'Демо-обработка' },
+    modules: [
+      {
+        id: 'M01', role: 'object', relativePath: 'Ext/ObjectModule.bsl', lineCount: 160, sha256: sha(m01Lines.join('\n')),
+        shards: [m01Part1, m01Part2],
+        symbols: [
+          { name: 'ДемоМетод', kind: 'procedure', startLine: 5, endLine: 20, shards: [{ id: 'Шард-001', startLine: 5, endLine: 20, localStart: 5, localEnd: 20 }] },
+          {
+            name: 'ГраничныйМетод', kind: 'function', export: true, startLine: 70, endLine: 95, aliases: ['граница шардов'],
+            shards: [
+              { id: 'Шард-001', startLine: 70, endLine: 80, localStart: 70, localEnd: 80 },
+              { id: 'Шард-002', startLine: 81, endLine: 95, localStart: 1, localEnd: 15 },
+            ],
+          },
+          { name: 'Дубль', kind: 'procedure', startLine: 30, endLine: 32 },
+          { name: 'Дубль', kind: 'procedure', startLine: 40, endLine: 42 },
+          { name: 'АсинхМетод', kind: 'procedure', async: true, startLine: 50, endLine: 60 },
+        ],
+      },
+      {
+        id: 'M02', role: 'form', relativePath: 'Forms/Форма/Ext/Form/Module.bsl', lineCount: 20, sha256: sha(m02Lines.join('\n')),
+        shards: [m02Part],
+        symbols: [{ name: 'КороткийМетод', kind: 'function', startLine: 1, endLine: 3 }],
+      },
+    ],
+  };
+  const manifestPath = 'Память/Код/audit-dsh/2026-12-20/71/Манифест';
+  const pointerPath = 'Память/Код/audit-dsh/Индекс';
+  const pages = [
+    page(301, 'Память/Код/Индекс', structured({
+      schema: 'source-shard/v1', kind: 'catalog',
+      corpora: [{ corpus: 'audit-dsh', pointerPath }],
+    })),
+    page(302, pointerPath, structured({
+      schema: 'source-shard/v1', kind: 'pointer', corpus: 'audit-dsh', activeVersion: '2026-12-20',
+      archives: [{ code: '71', manifestPath }],
+    }), '2026-12-20T11:00:00.000Z'),
+    page(303, manifestPath, structured(archiveManifest)),
+    page(304, shardM01Path1, shardContent('audit-dsh 2026-12-20 · 71 · M01 · Шард-001', 1, m01Lines.slice(0, 80))),
+    page(305, shardM01Path2, shardContent('audit-dsh 2026-12-20 · 71 · M01 · Шард-002', 81, m01Lines.slice(80))),
+    page(306, shardM02Path, shardContent('audit-dsh 2026-12-20 · 71 · M02 · Шард-001', 1, m02Lines)),
+  ];
+  // Дополнительные корпуса для структурированных ошибок.
+  pages.push(
+    page(310, 'Память/Код/bad-schema/Индекс', structured({
+      schema: 'source-shard/v1', kind: 'pointer', corpus: 'bad-schema', activeVersion: '2026-12-20',
+      archives: [{ code: '9', manifestPath: 'Память/Код/bad-schema/2026-12-20/9/Манифест' }],
+    })),
+    page(311, 'Память/Код/bad-schema/2026-12-20/9/Манифест', structured({ schema: 'source-shard/v9', corpus: 'bad-schema', version: '2026-12-20', archive: '9', modules: [] })),
+    page(312, 'Память/Код/corrupt/Индекс', structured({
+      schema: 'source-shard/v1', kind: 'pointer', corpus: 'corrupt', activeVersion: '2026-12-20',
+      archives: [{ code: '9', manifestPath: 'Память/Код/corrupt/2026-12-20/9/Манифест' }],
+    })),
+    page(313, 'Память/Код/corrupt/2026-12-20/9/Манифест', structured({
+      schema: 'source-shard/v1', corpus: 'corrupt', version: '2026-12-20', archive: '9',
+      modules: [{
+        id: 'M01', lineCount: 2,
+        shards: [{ id: 'Шард-001', path: 'Память/Код/corrupt/2026-12-20/9/M01/Шард-001', startLine: 1, endLine: 2, sha256: sha('неверный текст') }],
+        symbols: [{ name: 'Сломанный', kind: 'procedure', startLine: 1, endLine: 2 }],
+      }],
+    })),
+    page(314, 'Память/Код/corrupt/2026-12-20/9/M01/Шард-001', shardContent('corrupt', 1, ['Первая строка', 'Вторая строка'])),
+    page(315, 'Память/Код/missing/Индекс', structured({
+      schema: 'source-shard/v1', kind: 'pointer', corpus: 'missing', activeVersion: '2026-12-20', archives: [],
+    })),
+    page(316, 'Память/Код/no-shard/Индекс', structured({
+      schema: 'source-shard/v1', kind: 'pointer', corpus: 'no-shard', activeVersion: '2026-12-20',
+      archives: [{ code: '9', manifestPath: 'Память/Код/no-shard/2026-12-20/9/Манифест' }],
+    })),
+    page(317, 'Память/Код/no-shard/2026-12-20/9/Манифест', structured({
+      schema: 'source-shard/v1', corpus: 'no-shard', version: '2026-12-20', archive: '9',
+      modules: [{
+        id: 'M01', lineCount: 2,
+        shards: [{ id: 'Шард-001', path: 'Память/Код/no-shard/2026-12-20/9/M01/Шард-001', startLine: 1, endLine: 2 }],
+        symbols: [{ name: 'НетШарда', kind: 'procedure', startLine: 1, endLine: 2 }],
+      }],
+    })),
+  );
+  return {
+    pages, m01Lines, m02Lines,
+    paths: { shardM01Path1, shardM01Path2, shardM02Path, manifestPath, pointerPath },
+  };
+}
+
+test('P1: холодный код source-shard/v1 — outline/search/read, границы, SHA, ошибки, LRU и single-flight', async () => {
+  const fixture = codeTestPages();
+  const fake = await startFakeWiki(fixture.pages);
+  const { client } = await startClient(fake.port, { WIKIJS_PREFETCH: '0', WIKIJS_CACHE_TTL_MS: '5000' });
+  try {
+    const parsedBody = (entry) => JSON.parse(entry.body);
+    const requestsFor = (cardPath) => fake.seen.filter((entry) => {
+      if (entry.method !== 'POST') return false;
+      try {
+        const parsed = parsedBody(entry);
+        return String(parsed.query).includes('singleByPath') && parsed.variables?.path === cardPath;
+      } catch {
+        return false;
+      }
+    }).length;
+
+    const outline = await client.callTool({ name: 'wiki_code_outline', arguments: { corpus: 'audit-dsh', archive: '71' } });
+    assert.notEqual(outline.isError, true, textOf(outline));
+    assert.equal(outline.structuredContent.version, '2026-12-20');
+    assert.equal(outline.structuredContent.archive.code, '71');
+    assert.equal(outline.structuredContent.modules.length, 2);
+    const outlineSymbols = outline.structuredContent.symbols;
+    assert.equal(outlineSymbols.length, 6);
+    const boundaryOutline = outlineSymbols.find((symbol) => symbol.name === 'ГраничныйМетод');
+    assert.equal(boundaryOutline.module, 'M01');
+    assert.equal(boundaryOutline.kind, 'function');
+    assert.equal(boundaryOutline.export, true);
+    assert.equal(boundaryOutline.startLine, 70);
+    assert.equal(boundaryOutline.endLine, 95);
+    assert.equal(boundaryOutline.shards.length, 2);
+    assert.equal(boundaryOutline.shards[0].localStart, 70);
+    assert.equal(outlineSymbols.find((symbol) => symbol.name === 'АсинхМетод').async, true);
+    assert.equal(JSON.stringify(outline.structuredContent).includes('КОД_МАРКЕР_M01_72'), false, 'outline не читает шарды');
+    assert.equal(requestsFor(fixture.paths.shardM01Path1), 0, 'outline не обращается к шардам');
+    assert.equal(requestsFor(fixture.paths.shardM01Path2), 0);
+    const onlyModule = await client.callTool({ name: 'wiki_code_outline', arguments: { corpus: 'audit-dsh', archive: '71', module: 'M02' } });
+    assert.notEqual(onlyModule.isError, true, textOf(onlyModule));
+    assert.deepEqual(onlyModule.structuredContent.modules.map((module) => module.id), ['M02']);
+    assert.deepEqual(onlyModule.structuredContent.symbols.map((symbol) => symbol.name), ['КороткийМетод']);
+    const outlineMissingArchive = await client.callTool({ name: 'wiki_code_outline', arguments: { corpus: 'audit-dsh', archive: '999' } });
+    assert.equal(outlineMissingArchive.isError, true);
+    assert.equal(outlineMissingArchive.structuredContent.error.code, 'NOT_FOUND');
+    const outlineMissingCorpus = await client.callTool({ name: 'wiki_code_outline', arguments: { corpus: 'nope', archive: '1' } });
+    assert.equal(outlineMissingCorpus.isError, true);
+    assert.equal(outlineMissingCorpus.structuredContent.error.code, 'NOT_FOUND');
+    const outlineMissingModule = await client.callTool({ name: 'wiki_code_outline', arguments: { corpus: 'audit-dsh', archive: '71', module: 'M99' } });
+    assert.equal(outlineMissingModule.isError, true);
+    assert.equal(outlineMissingModule.structuredContent.error.code, 'NOT_FOUND');
+
+    const search = await client.callTool({ name: 'wiki_code_search', arguments: { query: 'ГраничныйМетод' } });
+    assert.notEqual(search.isError, true, textOf(search));
+    assert.equal(search.structuredContent.items[0].name, 'ГраничныйМетод');
+    assert.equal(search.structuredContent.items[0].module, 'M01');
+    assert.equal(search.structuredContent.items[0].startLine, 70);
+    assert.equal(JSON.stringify(search.structuredContent).includes('КОД_МАРКЕР_M01_72'), false, 'поиск кода не возвращает BSL');
+    assert.equal(requestsFor(fixture.paths.shardM01Path1), 0, 'поиск не читает шарды');
+    const aliasSearch = await client.callTool({ name: 'wiki_code_search', arguments: { query: 'граница шардов' } });
+    assert.equal(aliasSearch.structuredContent.items[0].name, 'ГраничныйМетод');
+    const moduleSearch = await client.callTool({ name: 'wiki_code_search', arguments: { query: 'короткий', corpus: 'audit-dsh', module: 'M02' } });
+    assert.deepEqual(moduleSearch.structuredContent.items.map((item) => item.name), ['КороткийМетод']);
+    const filterModule = await client.callTool({ name: 'wiki_code_search', arguments: { query: '', corpus: 'audit-dsh', archive: '71', module: 'M02' } });
+    assert.notEqual(filterModule.isError, true, textOf(filterModule));
+    assert.deepEqual(filterModule.structuredContent.items.map((item) => item.name), ['КороткийМетод']);
+    const pagedSearch = await client.callTool({ name: 'wiki_code_search', arguments: { query: 'ДемоМетод', limit: 1 } });
+    assert.equal(pagedSearch.structuredContent.items.length, 1);
+    const tooBigSearch = await client.callTool({ name: 'wiki_code_search', arguments: { query: 'Демо', limit: 51 } });
+    assert.equal(tooBigSearch.isError, true);
+    assert.equal(tooBigSearch.structuredContent.error.code, 'INVALID_ARGUMENT');
+    const emptySearch = await client.callTool({ name: 'wiki_code_search', arguments: { query: '' } });
+    assert.equal(emptySearch.isError, true);
+
+    // Усечение по max_lines: читаем только первый шард, второй не запрашивается.
+    const truncated = await client.callTool({
+      name: 'wiki_code_read',
+      arguments: { corpus: 'audit-dsh', archive: '71', module: 'M01', symbol: 'ГраничныйМетод', max_lines: 10 },
+    });
+    assert.notEqual(truncated.isError, true, textOf(truncated));
+    assert.equal(truncated.structuredContent.mode, 'symbol');
+    assert.equal(truncated.structuredContent.requested.fromLine, 70);
+    assert.equal(truncated.structuredContent.requested.toLine, 95);
+    assert.equal(truncated.structuredContent.startLine, 70);
+    assert.equal(truncated.structuredContent.endLine, 79);
+    assert.equal(truncated.structuredContent.lines.length, 10);
+    assert.equal(truncated.structuredContent.truncated, true);
+    assert.equal(truncated.structuredContent.limitedBy, 'lines');
+    assert.equal(truncated.structuredContent.hasMore, true);
+    assert.equal(truncated.structuredContent.nextFromLine, 80);
+    assert.equal(requestsFor(fixture.paths.shardM01Path1), 1);
+    assert.equal(requestsFor(fixture.paths.shardM01Path2), 0, 'лишний шард не читается при усечении');
+    assert.equal(truncated.structuredContent.bsl, fixture.m01Lines.slice(69, 79).join('\n'));
+
+    const continued = await client.callTool({
+      name: 'wiki_code_read',
+      arguments: { corpus: 'audit-dsh', archive: '71', module: 'M01', symbol: 'ГраничныйМетод', from_line: 70, to_line: 95, max_lines: 10 },
+    });
+    assert.equal(continued.isError, true, 'нельзя одновременно symbol и диапазон');
+    const range = await client.callTool({
+      name: 'wiki_code_read',
+      arguments: { corpus: 'audit-dsh', archive: '71', module: 'M01', from_line: 72, to_line: 75 },
+    });
+    assert.notEqual(range.isError, true, textOf(range));
+    assert.equal(range.structuredContent.startLine, 72);
+    assert.equal(range.structuredContent.endLine, 75);
+    assert.deepEqual(range.structuredContent.lines.map((line) => line.line), [72, 73, 74, 75]);
+    assert.equal(range.structuredContent.lines[0].text, '\tДемо-строка 72: КОД_МАРКЕР_M01_72 с табуляцией   ');
+    assert.equal(range.structuredContent.lines[1].text, '');
+    assert.equal(range.structuredContent.lines.length, 4, 'возвращаются только запрошенные строки');
+    assert.equal(range.structuredContent.bsl, fixture.m01Lines.slice(71, 75).join('\n'));
+    assert.equal(requestsFor(fixture.paths.shardM01Path1), 1, 'шард уже в LRU');
+    assert.equal(requestsFor(fixture.paths.shardM01Path2), 0);
+
+    const fullSymbol = await client.callTool({
+      name: 'wiki_code_read',
+      arguments: { corpus: 'audit-dsh', archive: '71', module: 'M01', symbol: 'ГраничныйМетод' },
+    });
+    assert.notEqual(fullSymbol.isError, true, textOf(fullSymbol));
+    assert.equal(fullSymbol.structuredContent.startLine, 70);
+    assert.equal(fullSymbol.structuredContent.endLine, 95);
+    assert.equal(fullSymbol.structuredContent.lines.length, 26);
+    assert.equal(fullSymbol.structuredContent.bsl, fixture.m01Lines.slice(69, 95).join('\n'));
+    assert.equal(fullSymbol.structuredContent.shards.length, 2);
+    assert.ok(fullSymbol.structuredContent.shards.every((shard) => shard.verified === true));
+    assert.equal(fullSymbol.structuredContent.integrity.sha256, true);
+    assert.equal(fullSymbol.structuredContent.sliceSha256, crypto.createHash('sha256').update(fixture.m01Lines.slice(69, 95).join('\n'), 'utf8').digest('hex'));
+    assert.equal(requestsFor(fixture.paths.shardM01Path2), 1, 'второй шард прочитан для склейки символа');
+
+    const charLimit = await client.callTool({
+      name: 'wiki_code_read',
+      arguments: { corpus: 'audit-dsh', archive: '71', module: 'M01', from_line: 1, to_line: 5, max_chars: 5 },
+    });
+    assert.notEqual(charLimit.isError, true, textOf(charLimit));
+    assert.equal(charLimit.structuredContent.lines.length, 1, 'мягкий лимит возвращает хотя бы одну полную строку');
+    assert.equal(charLimit.structuredContent.truncated, true);
+    assert.equal(charLimit.structuredContent.limitedBy, 'chars');
+    assert.equal(charLimit.structuredContent.nextFromLine, 2);
+
+    const ambiguous = await client.callTool({ name: 'wiki_code_read', arguments: { corpus: 'audit-dsh', archive: '71', module: 'M01', symbol: 'Дубль' } });
+    assert.equal(ambiguous.isError, true);
+    assert.equal(ambiguous.structuredContent.error.code, 'AMBIGUOUS_SYMBOL');
+    assert.equal(ambiguous.structuredContent.error.details.candidates.length, 2);
+    const noSymbol = await client.callTool({ name: 'wiki_code_read', arguments: { corpus: 'audit-dsh', archive: '71', module: 'M01', symbol: 'НетТакого' } });
+    assert.equal(noSymbol.isError, true);
+    assert.equal(noSymbol.structuredContent.error.code, 'NOT_FOUND');
+    const badRange = await client.callTool({ name: 'wiki_code_read', arguments: { corpus: 'audit-dsh', archive: '71', module: 'M01', from_line: 1, to_line: 999 } });
+    assert.equal(badRange.isError, true);
+    assert.equal(badRange.structuredContent.error.code, 'INVALID_RANGE');
+    const badRangeOrder = await client.callTool({ name: 'wiki_code_read', arguments: { corpus: 'audit-dsh', archive: '71', module: 'M01', from_line: 5, to_line: 1 } });
+    assert.equal(badRangeOrder.isError, true);
+    assert.equal(badRangeOrder.structuredContent.error.code, 'INVALID_RANGE');
+    const noMode = await client.callTool({ name: 'wiki_code_read', arguments: { corpus: 'audit-dsh', archive: '71', module: 'M01' } });
+    assert.equal(noMode.isError, true);
+    assert.equal(noMode.structuredContent.error.code, 'INVALID_ARGUMENT');
+
+    const badSchema = await client.callTool({ name: 'wiki_code_read', arguments: { corpus: 'bad-schema', archive: '9', module: 'M01', from_line: 1, to_line: 1 } });
+    assert.equal(badSchema.isError, true);
+    assert.equal(badSchema.structuredContent.error.code, 'SCHEMA_UNSUPPORTED');
+    const corrupt = await client.callTool({ name: 'wiki_code_read', arguments: { corpus: 'corrupt', archive: '9', module: 'M01', from_line: 1, to_line: 2 } });
+    assert.equal(corrupt.isError, true);
+    assert.equal(corrupt.structuredContent.error.code, 'INTEGRITY_ERROR');
+    const missingVersion = await client.callTool({ name: 'wiki_code_read', arguments: { corpus: 'missing', archive: '9', module: 'M01', from_line: 1, to_line: 1 } });
+    assert.equal(missingVersion.isError, true);
+    assert.equal(missingVersion.structuredContent.error.code, 'NOT_FOUND');
+    const missingShard = await client.callTool({ name: 'wiki_code_read', arguments: { corpus: 'no-shard', archive: '9', module: 'M01', from_line: 1, to_line: 2 } });
+    assert.equal(missingShard.isError, true);
+    assert.equal(missingShard.structuredContent.error.code, 'NOT_FOUND');
+    assert.equal(textOf(corrupt).includes('Первая строка'), false, 'ошибка не раскрывает содержимое шарда');
+
+    // Конкурентные холодные чтения одного шарда объединяются single-flight.
+    const m02Before = requestsFor(fixture.paths.shardM02Path);
+    const parallelReads = await Promise.all(Array.from({ length: 8 }, () => client.callTool({
+      name: 'wiki_code_read', arguments: { corpus: 'audit-dsh', archive: '71', module: 'M02', from_line: 1, to_line: 3 },
+    })));
+    for (const result of parallelReads) assert.notEqual(result.isError, true, textOf(result));
+    assert.equal(requestsFor(fixture.paths.shardM02Path), m02Before + 1, 'восемь одновременных чтений читают шард один раз');
+    assert.equal(parallelReads.every((result) => result.structuredContent.bsl === fixture.m02Lines.slice(0, 3).join('\n')), true);
+
+    const repeated = await client.callTool({ name: 'wiki_code_read', arguments: { corpus: 'audit-dsh', archive: '71', module: 'M02', from_line: 1, to_line: 3 } });
+    assert.notEqual(repeated.isError, true, textOf(repeated));
+    assert.equal(requestsFor(fixture.paths.shardM02Path), m02Before + 1, 'повторное чтение берёт шард из LRU');
+
+    // Legacy-поиск и полный аудит не читают машинное хранилище кода; прямой wiki_read работает.
+    const legacySearch = await client.callTool({ name: 'wiki_search', arguments: { query: 'КОД_МАРКЕР_M01_72' } });
+    assert.notEqual(legacySearch.isError, true, textOf(legacySearch));
+    assert.equal(legacySearch.structuredContent.results.some((hit) => hit.path.startsWith('Память/Код')), false);
+    const legacyAudit = await client.callTool({ name: 'wiki_audit', arguments: { stale_days: 3650 } });
+    assert.notEqual(legacyAudit.isError, true, textOf(legacyAudit));
+    assert.equal(JSON.stringify(legacyAudit.structuredContent).includes('Память/Код'), false);
+    const directRead = await client.callTool({ name: 'wiki_read', arguments: { path: fixture.paths.shardM01Path1 } });
+    assert.notEqual(directRead.isError, true, textOf(directRead));
+    assert.match(directRead.structuredContent.content, /КОД_МАРКЕР_M01_72/);
+  } finally {
+    await client.close();
+    await new Promise((resolve) => fake.server.close(resolve));
+  }
+});
+
+test('P1: недоступность Wiki при чтении кода — структурированная ошибка без токена', async () => {
+  const fixture = codeTestPages();
+  const fake = await startFakeWiki(fixture.pages);
+  const { client } = await startClient(fake.port, { WIKIJS_PREFETCH: '0' });
+  try {
+    await new Promise((resolve) => fake.server.close(resolve));
+    const failed = await client.callTool({ name: 'wiki_code_read', arguments: { corpus: 'audit-dsh', archive: '71', module: 'M01', from_line: 1, to_line: 2 } });
+    assert.equal(failed.isError, true);
+    assert.equal(failed.structuredContent.error.code, 'WIKI_ERROR');
+    assert.equal(textOf(failed).includes(TOKEN), false);
+  } finally {
+    await client.close();
   }
 });
