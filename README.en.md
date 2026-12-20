@@ -65,7 +65,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-http-task.p
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-http-task.ps1 -Unregister
 ```
 
-The script builds the windowless launcher `dist/wikijs-agent-memory-http.exe` (with `csc.exe` when needed) and registers the `wikijs-agent-memory-http` task for the current user. The launcher starts `dist/http-service.js`, writes `logs/http-service.log` and terminates `node.exe` together with the task. Environment overrides can be passed in a `WIKIJS_NAME=value` file via `-EnvFile`; only `WIKIJS_` variables are accepted and double quotes in values are not allowed. Example:
+The script builds the windowless launcher `dist/wikijs-agent-memory-http.exe` (with `csc.exe` when needed) and registers the `wikijs-agent-memory-http` task for the current user. The launcher starts `dist/http-service.js`, writes `logs/http-service.log`, terminates `node.exe` together with the task and restarts it after an unexpected exit with a growing delay. Environment overrides can be passed in a `WIKIJS_NAME=value` file via `-EnvFile`; only `WIKIJS_` variables are accepted and double quotes in values are not allowed. Example:
 
 ```dotenv
 WIKIJS_URL=https://wiki.example.com/graphql

@@ -165,34 +165,45 @@ internal static class HttpLauncher
                     overrides++;
                 }
 
-                Process child;
-                try
+                int restarts = 0;
+                while (true)
                 {
-                    child = Process.Start(startInfo);
-                }
-                catch (Exception error)
-                {
-                    Log("launcher error: cannot start node: " + error.Message);
-                    return 7;
-                }
-                if (child == null)
-                {
-                    Log("launcher error: Process.Start returned no process");
-                    return 8;
-                }
-                using (child)
-                {
-                    if (!AssignProcessToJobObject(job, child.Handle))
+                    Process child;
+                    try
                     {
-                        Log("launcher error: AssignProcessToJobObject failed: " + Marshal.GetLastWin32Error());
-                        try { child.Kill(); } catch { }
-                        return 9;
+                        child = Process.Start(startInfo);
                     }
-                    Log("launcher: node started, pid=" + child.Id + ", hidden console, env overrides=" + overrides);
-                    child.WaitForExit();
-                    int code = child.ExitCode;
-                    Log("launcher: node exited, pid=" + child.Id + ", code=0x" + unchecked((uint)code).ToString("X8"));
-                    return code;
+                    catch (Exception error)
+                    {
+                        Log("launcher error: cannot start node: " + error.Message);
+                        return 7;
+                    }
+                    if (child == null)
+                    {
+                        Log("launcher error: Process.Start returned no process");
+                        return 8;
+                    }
+                    using (child)
+                    {
+                        if (!AssignProcessToJobObject(job, child.Handle))
+                        {
+                            Log("launcher error: AssignProcessToJobObject failed: " + Marshal.GetLastWin32Error());
+                            try { child.Kill(); } catch { }
+                            return 9;
+                        }
+                        Log("launcher: node started, pid=" + child.Id + ", hidden console, env overrides=" + overrides);
+                        child.WaitForExit();
+                        int code = child.ExitCode;
+                        Log("launcher: node exited, pid=" + child.Id + ", code=0x" + unchecked((uint)code).ToString("X8"));
+                        if (code == 0)
+                        {
+                            return 0;
+                        }
+                        restarts++;
+                        int delayMs = Math.Min(30000, 2000 << Math.Min(restarts - 1, 4));
+                        Log("launcher: unexpected exit, restarting node in " + delayMs + " ms, attempt=" + restarts);
+                        System.Threading.Thread.Sleep(delayMs);
+                    }
                 }
             }
             finally

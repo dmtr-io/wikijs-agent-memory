@@ -65,7 +65,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-http-task.p
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\register-http-task.ps1 -Unregister
 ```
 
-Скрипт собирает оконный лаунчер `dist/wikijs-agent-memory-http.exe` (при необходимости через `csc.exe`) и регистрирует задачу `wikijs-agent-memory-http` для текущего пользователя. Лаунчер запускает `dist/http-service.js`, пишет лог в `logs/http-service.log` и завершает `node.exe` вместе с задачей. Свои переменные окружения можно передать файлом `WIKIJS_NAME=value` через `-EnvFile`; допустимы только переменные с префиксом `WIKIJS_`, двойные кавычки в значениях не поддерживаются. Пример:
+Скрипт собирает оконный лаунчер `dist/wikijs-agent-memory-http.exe` (при необходимости через `csc.exe`) и регистрирует задачу `wikijs-agent-memory-http` для текущего пользователя. Лаунчер запускает `dist/http-service.js`, пишет лог в `logs/http-service.log`, завершает `node.exe` вместе с задачей и перезапускает его при аварийном выходе с увеличивающейся паузой. Свои переменные окружения можно передать файлом `WIKIJS_NAME=value` через `-EnvFile`; допустимы только переменные с префиксом `WIKIJS_`, двойные кавычки в значениях не поддерживаются. Пример:
 
 ```dotenv
 WIKIJS_URL=https://wiki.example.com/graphql

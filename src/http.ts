@@ -325,11 +325,15 @@ export async function runHttpServerProcess(): Promise<void> {
   const shutdown = (signal: string): void => {
     if (closing) return;
     closing = true;
-    console.log(`[${SERVER_NAME}-http] остановка (${signal})`);
-    void running.close().finally(() => { process.exitCode = 0; });
+    console.log(`[${SERVER_NAME}-http] получен сигнал ${signal}, остановка`);
+    void running.close().finally(() => {
+      console.log(`[${SERVER_NAME}-http] сервер остановлен`);
+      process.exitCode = 0;
+    });
   };
-  process.on('SIGINT', () => shutdown('SIGINT'));
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'] as const) {
+    process.on(signal, () => shutdown(signal));
+  }
 }
 
 function launchedDirectly(): boolean {

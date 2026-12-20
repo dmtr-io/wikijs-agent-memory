@@ -18,12 +18,30 @@ function installFileLogging(): void {
   console.error = (...args: unknown[]): void => write('ERROR ', args);
 }
 
+function installProcessDiagnostics(): void {
+  process.on('uncaughtException', (error: unknown) => {
+    console.error('необработанное исключение:', error);
+    process.exitCode = 1;
+  });
+  process.on('unhandledRejection', (reason: unknown) => {
+    console.error('необработанный отказ промиса:', reason instanceof Error ? reason : String(reason));
+    process.exitCode = 1;
+  });
+  process.on('warning', (warning: Error) => {
+    console.error('предупреждение процесса:', warning.stack ?? warning.message);
+  });
+  process.on('exit', (code: number) => {
+    console.log(`процесс завершился, код выхода ${code}`);
+  });
+}
+
 async function main(): Promise<void> {
   process.env.WIKIJS_WRITE = '1';
   process.env.WIKIJS_HTTP_HOST = '0.0.0.0';
   process.env.WIKIJS_HTTP_PORT = '8790';
   installFileLogging();
-  console.log('запуск wikijs-agent-memory-http в режиме сервиса (запись, 0.0.0.0:8790)');
+  installProcessDiagnostics();
+  console.log(`запуск wikijs-agent-memory-http в режиме сервиса (запись, 0.0.0.0:8790), pid=${process.pid}`);
   try {
     await runHttpServerProcess();
   } catch (error) {
