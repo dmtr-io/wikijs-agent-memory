@@ -1,6 +1,6 @@
 {
   "name": "wikijs-agent-memory",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "MCP server for Wiki.js (GraphQL): read-only tools plus opt-in writes, long-term agent memory, task memory and defect backlog over stdio or Streamable HTTP.",
   "license": "MIT",

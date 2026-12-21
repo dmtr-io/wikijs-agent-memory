@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const SERVER_NAME = 'wikijs-agent-memory';
-export const SERVER_VERSION = '2.2.0';
+export const SERVER_VERSION = '2.3.0';
 
 /** GraphQL-адрес Wiki.js по умолчанию; переопределяется WIKIJS_URL. */
 export const DEFAULT_ENDPOINT = 'http://localhost:3000/graphql';

@@ -54,7 +54,7 @@ test('HTTP MCP: /health без секретов, авторизация Bearer �
     assert.equal(health.status, 200);
     const info = await health.json();
     assert.equal(info.status, 'ok');
-    assert.equal(info.version, '2.2.0');
+    assert.equal(info.version, '2.3.0');
     assert.equal(info.transport, 'streamable-http');
     assert.equal(info.mode, 'write');
     assert.equal(info.auth, 'bearer');

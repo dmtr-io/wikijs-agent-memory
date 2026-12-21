@@ -675,7 +675,7 @@ test('MCP-протокол: инструменты, поиск, чтение, о
       assert.notEqual(status.isError, true, textOf(status));
       const payload = status.structuredContent;
       assert.equal(payload.server, 'wikijs-agent-memory');
-      assert.equal(payload.version, '2.2.0');
+      assert.equal(payload.version, '2.3.0');
       assert.equal(payload.locale, 'ru');
       assert.match(payload.endpoint, /^http:\/\/127\.0\.0\.1:\d+\/graphql$/);
       assert.match(payload.tokenSource, /WIKIJS_TOKEN/);
