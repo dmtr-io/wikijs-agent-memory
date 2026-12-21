@@ -261,7 +261,8 @@ export class WikiClient {
   }
 
   private listQuery(): string {
-    return `query($locale: String!) { pages { list(locale: $locale, orderBy: ID, limit: ${this.config.listLimit}) { id path title description locale isPublished updatedAt tags } } }`;
+    // Wiki.js отдаёт усечённую выдачу при orderBy с limit; без limit возвращает все страницы, лимит применяем сами.
+    return `query($locale: String!) { pages { list(locale: $locale, orderBy: PATH) { id path title description locale isPublished updatedAt tags } } }`;
   }
 
   private tokenSource(): { tokenFromEnv: string | undefined; tokenFile: string } {
@@ -381,7 +382,7 @@ export class WikiClient {
     if (state.metaCache !== undefined && now - state.metaCache.at < this.config.cacheTtlMs) return state.metaCache.pages;
     const data = await this.gql<{ pages?: { list?: RawPage[] | null } }>(this.listQuery(), { locale });
     const raw = data.pages?.list ?? [];
-    const pages = raw.map((item) => toMeta(item, locale));
+    const pages = raw.map((item) => toMeta(item, locale)).slice(0, this.config.listLimit);
     state.metaCache = { at: this.now(), pages };
     return pages;
   }
@@ -561,7 +562,7 @@ export class WikiClient {
     const latencyMs = this.now() - started;
     const raw = data.pages?.list ?? [];
     const pages = raw.map((item) => toMeta(item, locale));
-    state.metaCache = { at: this.now(), pages };
+    state.metaCache = { at: this.now(), pages: pages.slice(0, this.config.listLimit) };
     return { latencyMs, pages: pages.length, published: pages.filter((page) => page.isPublished).length };
   }
 

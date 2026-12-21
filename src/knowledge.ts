@@ -813,6 +813,7 @@ export class KnowledgeRepository {
         seenMissing.add(key);
         items.push({
           id: null, title: null, kind: null, status: null, domain: null, summary: null, path: null,
+          tags: null, updated_at: null,
           relation: link.relation, missing: true, target: rawTarget,
         });
       }
@@ -970,6 +971,8 @@ const knowledgeRelatedItemSchema = z.object({
   domain: z.string().nullable(),
   summary: z.string().nullable(),
   path: z.string().nullable(),
+  tags: z.array(z.string()).nullable(),
+  updated_at: z.string().nullable(),
   relation: z.enum(['related', 'alternative', 'same-domain']),
   missing: z.boolean(),
   target: z.string(),
@@ -1158,7 +1161,8 @@ export function registerKnowledgeTools(server: McpServer, config: ServerConfig, 
       const outcome = await knowledge.related(targetLocale, id, requestedLimit);
       const items = outcome.items as Array<{
         id: string | null; title: string | null; kind: string | null; status: string | null; domain: string | null;
-        summary: string | null; path: string | null; relation: 'related' | 'alternative' | 'same-domain'; missing: boolean; target: string;
+        summary: string | null; path: string | null; tags: string[] | null; updated_at: string | null;
+        relation: 'related' | 'alternative' | 'same-domain'; missing: boolean; target: string;
       }>;
       const structured = {
         ok: true as const,

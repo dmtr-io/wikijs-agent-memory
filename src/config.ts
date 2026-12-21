@@ -33,7 +33,7 @@ export interface ServerConfig {
   readonly cacheTtlMs: number;
   /** Сколько страниц запрашивать одним GraphQL-запросом (1–50). */
   readonly batchSize: number;
-  /** Лимит pages.list: сколько страниц вики запрашивать за раз (WIKIJS_LIST_LIMIT, по умолчанию 500). */
+  /** Лимит списка страниц, который используют инструменты MCP (WIKIJS_LIST_LIMIT, по умолчанию 500). */
   readonly listLimit: number;
   /** Прогревать ли поисковый кэш сразу после старта MCP-сервера. */
   readonly prefetch: boolean;

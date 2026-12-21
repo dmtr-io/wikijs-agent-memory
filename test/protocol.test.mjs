@@ -57,7 +57,7 @@ const HISTORY = {
 
 const stripContent = ({ content, ...rest }) => rest;
 
-function startFakeWiki(initialPages) {
+function startFakeWiki(initialPages, { truncatedListAt = null } = {}) {
   const store = initialPages === undefined ? PAGES : structuredClone(initialPages);
   const histories = structuredClone(HISTORY);
   let nextId = store.reduce((max, page) => Math.max(max, page.id), 0) + 1;
@@ -181,7 +181,12 @@ function startFakeWiki(initialPages) {
       return;
     }
     if (query.includes('list(locale:')) {
-      reply({ data: { pages: { list: store.filter((page) => variables.locale === undefined || page.locale === variables.locale).map(stripContent) } } });
+      let listed = store.filter((page) => variables.locale === undefined || page.locale === variables.locale);
+      // Воспроизводит Wiki.js: pages.list с limit отдаёт только страницы до id включительно.
+      if (truncatedListAt !== null && /\blimit:\s*\d+/u.test(query)) {
+        listed = listed.filter((page) => page.id <= truncatedListAt);
+      }
+      reply({ data: { pages: { list: listed.map(stripContent) } } });
       return;
     }
     reply({ errors: [{ message: 'Unexpected query in test: ' + query.slice(0, 60) }] });
@@ -1817,6 +1822,11 @@ test('P0: знания knowledge-card/v1 — поиск, чтение, связ�
   const { client } = await startClient(fake.port, { WIKIJS_PREFETCH: '0', WIKIJS_CACHE_TTL_MS: '5000' });
   let secondClient;
   try {
+    // Без предварительного tools/list клиент не знает outputSchema и не проверяет structuredContent.
+    const { tools } = await client.listTools();
+    const relatedSchema = tools.find((tool) => tool.name === 'wiki_knowledge_related').outputSchema;
+    assert.deepEqual(relatedSchema.properties.items.items.required.includes('tags'), true);
+    assert.deepEqual(relatedSchema.properties.items.items.required.includes('updated_at'), true);
     const parseRequest = (entry) => JSON.parse(entry.body);
     const singleByPathRequests = (cardPath) => fake.seen.filter((entry) => {
       if (entry.method !== 'POST') return false;
@@ -1934,12 +1944,24 @@ test('P0: знания knowledge-card/v1 — поиск, чтение, связ�
     assert.ok(relatedItems.some((item) => item.id === 'security.privileged-mode' && item.relation === 'related'));
     assert.ok(relatedItems.some((item) => item.id === 'data.deprecated-old' && item.relation === 'alternative'));
     assert.ok(relatedItems.some((item) => item.missing === true && item.target === 'data.missing-card'));
+    for (const item of relatedItems) {
+      if (item.missing) {
+        assert.equal(item.tags, null);
+        assert.equal(item.updated_at, null);
+      } else {
+        assert.ok(Array.isArray(item.tags) && item.tags.length > 0, 'разрешённая связь отдаёт теги');
+        assert.equal(typeof item.updated_at, 'string');
+      }
+    }
     assert.equal(JSON.stringify(related.structuredContent).includes('ТЕЛО_МАРКЕР'), false, 'связи не возвращают тело');
     const fallback = await client.callTool({ name: 'wiki_knowledge_related', arguments: { id: 'data.document-tabular-section-fill-workflow', limit: 2 } });
     assert.notEqual(fallback.isError, true, textOf(fallback));
     assert.equal(fallback.structuredContent.items.length, 2);
     assert.ok(fallback.structuredContent.items.every((item) => item.relation === 'same-domain' || item.relation === 'related'));
     assert.ok(fallback.structuredContent.items.some((item) => item.relation === 'same-domain'));
+    const sameDomain = fallback.structuredContent.items.find((item) => item.relation === 'same-domain');
+    assert.ok(Array.isArray(sameDomain.tags) && sameDomain.tags.length > 0);
+    assert.equal(typeof sameDomain.updated_at, 'string');
 
     const status = await client.callTool({ name: 'wiki_status', arguments: {} });
     assert.notEqual(status.isError, true, textOf(status));
@@ -1976,6 +1998,58 @@ test('P0: знания knowledge-card/v1 — поиск, чтение, связ�
   } finally {
     await client.close();
     if (secondClient !== undefined) await secondClient.close();
+    await new Promise((resolve) => fake.server.close(resolve));
+  }
+});
+
+test('Регрессия: limit в pages.list не скрывает страницы с id больше 185 от дерева, статуса, поиска и знаний', async () => {
+  const older = [{
+    id: 1, path: 'Пример/Работа/Индекс', title: 'Индекс', description: '', locale: 'ru', isPublished: true,
+    updatedAt: '2026-12-01T00:00:00.000Z', tags: [], content: '# Индекс\n\nСтарая страница.',
+  }];
+  const freshPages = [
+    {
+      id: 190, path: 'Пример/Работа/Свежая_страница', title: 'Свежая страница', description: '', locale: 'ru', isPublished: true,
+      updatedAt: '2026-12-20T20:00:00.000Z', tags: ['свежая'], content: '# Свежая\n\nМАРКЕР_СВЕЖЕЙ_СТРАНИЦЫ_ПОСЛЕ_УСЕЧЕНИЯ.',
+    },
+    knowledgeCardPage(233, 'security', 'privileged-mode',
+      'schema: knowledge-card/v1\nid: security.privileged-mode\n'
+      + 'title: Широкий привилегированный режим\nkind: антипример\nstatus: legacy-caution\ndomain: security\n'
+      + 'summary: Свежий антипример после id 185.\naliases: ["привилегированный режим"]',
+      '# [Антипример] Привилегии\n\n## Суть\n\nСвежая карточка после усечённой выдачи.'),
+    knowledgeCardPage(234, 'data', 'fresh-card',
+      'schema: knowledge-card/v1\nid: data.fresh-card\n'
+      + 'title: Свежая карточка\nkind: навык\nstatus: verified\ndomain: data\n'
+      + 'summary: Свежая карточка данных.\naliases: []',
+      '# [Навык] Свежая карточка\n\n## Суть\n\nМАРКЕР_СВЕЖЕЙ_КАРТОЧКИ_ПОСЛЕ_УСЕЧЕНИЯ.'),
+  ];
+  const fake = await startFakeWiki([...older, ...freshPages], { truncatedListAt: 185 });
+  const { client } = await startClient(fake.port, { WIKIJS_PREFETCH: '0', WIKIJS_CACHE_TTL_MS: '5000' });
+  try {
+    await client.listTools();
+    const tree = await client.callTool({ name: 'wiki_tree', arguments: {} });
+    assert.notEqual(tree.isError, true, textOf(tree));
+    assert.equal(tree.structuredContent.count, 4);
+    assert.ok(tree.structuredContent.pages.some((page) => page.id === 190));
+    assert.ok(tree.structuredContent.pages.some((page) => page.id === 233));
+
+    const status = await client.callTool({ name: 'wiki_status', arguments: {} });
+    assert.notEqual(status.isError, true, textOf(status));
+    assert.equal(status.structuredContent.wiki.pages, 4);
+    assert.equal(status.structuredContent.wiki.published, 4);
+
+    const found = await client.callTool({ name: 'wiki_search', arguments: { query: 'МАРКЕР_СВЕЖЕЙ_СТРАНИЦЫ_ПОСЛЕ_УСЕЧЕНИЯ' } });
+    assert.notEqual(found.isError, true, textOf(found));
+    assert.deepEqual(found.structuredContent.results.map((hit) => hit.id), [190]);
+
+    const cards = await client.callTool({ name: 'wiki_knowledge_search', arguments: { query: '', kind: 'антипример', status: 'legacy-caution' } });
+    assert.notEqual(cards.isError, true, textOf(cards));
+    assert.deepEqual(cards.structuredContent.items.map((item) => item.id), ['security.privileged-mode']);
+    const freshCard = await client.callTool({ name: 'wiki_knowledge_search', arguments: { query: 'МАРКЕР_СВЕЖЕЙ_КАРТОЧКИ_ПОСЛЕ_УСЕЧЕНИЯ' } });
+    assert.notEqual(freshCard.isError, true, textOf(freshCard));
+    assert.deepEqual(freshCard.structuredContent.items.map((item) => item.id), ['data.fresh-card']);
+  } finally {
+    await client.close();
     await new Promise((resolve) => fake.server.close(resolve));
   }
 });

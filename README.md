@@ -27,7 +27,7 @@ npm run http     # Streamable HTTP на 127.0.0.1:8790
 Без `WIKIJS_WRITE` регистрируется 18 инструментов только для чтения.
 
 - Страницы: `wiki_tree`, `wiki_search`, `wiki_recent`, `wiki_tags`, `wiki_read`, `wiki_read_many`, `wiki_links`, `wiki_related`, `wiki_audit`, `wiki_history`, `wiki_diff`, `wiki_status`.
-- Знания `knowledge-card/v1` в `Память/Рецепты/<domain>/<slug>`: `wiki_knowledge_search` (только метаданные, фильтры `domain`/`kind`/`status`), `wiki_knowledge_get` (карточка или раздел), `wiki_knowledge_related` (связи из разделов «Связанные» и «Альтернативы»).
+- Знания `knowledge-card/v1` в `Память/Рецепты/<domain>/<slug>`: `wiki_knowledge_search` (только метаданные, фильтры `domain`/`kind`/`status`), `wiki_knowledge_get` (карточка или раздел), `wiki_knowledge_related` (связи из разделов «Связанные» и «Альтернативы»; у найденных карточек есть `tags` и `updated_at`, у отсутствующих они `null`).
 - Холодный код `source-shard/v1` в `Память/Код`: `wiki_code_outline` (метаданные архива), `wiki_code_search` (поиск по именам символов), `wiki_code_read` (точный диапазон строк или символ, проверка номеров строк и SHA-256, склейка на границе шардов).
 
 С `WIKIJS_WRITE=1` добавляются ещё 11 инструментов: `wiki_create`, `wiki_update`, `wiki_append`, `wiki_move`, `wiki_delete`, `wiki_restore` и задачи `wiki_task_create`, `wiki_task_list`, `wiki_task_claim`, `wiki_task_update`, `wiki_task_complete`. Всего 29.
@@ -92,7 +92,7 @@ WIKIJS_HTTP_TOKEN_FILE=C:\path\to\secrets\wikijs-agent-memory-http.token
 | `WIKIJS_LOCALE` | `ru` | Локаль по умолчанию. |
 | `WIKIJS_TIMEOUT_MS` | `15000` | Таймаут запроса к вики. |
 | `WIKIJS_CACHE_TTL_MS` | `30000` | Время жизни кэша списка страниц и текстов для поиска. |
-| `WIKIJS_LIST_LIMIT` | `500` | Лимит `pages.list`. |
+| `WIKIJS_LIST_LIMIT` | `500` | Сколько страниц Wiki.js используют списки и поиск MCP; полный список загружается и ограничивается на стороне MCP. |
 | `WIKIJS_PREFETCH` | включён | Прогревать поисковый кэш после старта; `0` отключает. |
 | `WIKIJS_INDEX_FILE` | файл в кэше ОС | Персистентный индекс; `off` отключает. |
 | `WIKIJS_WRITE` | выключено | `1` включает запись и память задач. |

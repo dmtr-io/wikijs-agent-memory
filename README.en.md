@@ -27,7 +27,7 @@ npm run http     # Streamable HTTP on 127.0.0.1:8790
 Without `WIKIJS_WRITE`, 18 read-only tools are registered.
 
 - Pages: `wiki_tree`, `wiki_search`, `wiki_recent`, `wiki_tags`, `wiki_read`, `wiki_read_many`, `wiki_links`, `wiki_related`, `wiki_audit`, `wiki_history`, `wiki_diff`, `wiki_status`.
-- `knowledge-card/v1` cards under `Память/Рецепты/<domain>/<slug>`: `wiki_knowledge_search` (metadata only, filters `domain`/`kind`/`status`), `wiki_knowledge_get` (card or section), `wiki_knowledge_related` (links from the `Связанные` and `Альтернативы` sections).
+- `knowledge-card/v1` cards under `Память/Рецепты/<domain>/<slug>`: `wiki_knowledge_search` (metadata only, filters `domain`/`kind`/`status`), `wiki_knowledge_get` (card or section), `wiki_knowledge_related` (links from the `Связанные` and `Альтернативы` sections; resolved cards include `tags` and `updated_at`, missing ones return `null` for both).
 - Cold `source-shard/v1` code under `Память/Код`: `wiki_code_outline` (archive metadata), `wiki_code_search` (symbol names), `wiki_code_read` (exact line range or symbol, line-number and SHA-256 checks, joining across shard boundaries).
 
 With `WIKIJS_WRITE=1`, 11 more tools are added: `wiki_create`, `wiki_update`, `wiki_append`, `wiki_move`, `wiki_delete`, `wiki_restore`, and tasks `wiki_task_create`, `wiki_task_list`, `wiki_task_claim`, `wiki_task_update`, `wiki_task_complete`. Total: 29.
@@ -92,7 +92,7 @@ In DeepSeek Harness the server is connected as a custom MCP connector named `wik
 | `WIKIJS_LOCALE` | `ru` | Default locale. |
 | `WIKIJS_TIMEOUT_MS` | `15000` | Wiki.js request timeout. |
 | `WIKIJS_CACHE_TTL_MS` | `30000` | Lifetime of the cached page list and search texts. |
-| `WIKIJS_LIST_LIMIT` | `500` | `pages.list` limit. |
+| `WIKIJS_LIST_LIMIT` | `500` | Maximum pages used by MCP listings and search; the full list is fetched and capped on the MCP side. |
 | `WIKIJS_PREFETCH` | enabled | Warm the search cache after startup; `0` disables. |
 | `WIKIJS_INDEX_FILE` | OS cache file | Persistent index; `off` disables. |
 | `WIKIJS_WRITE` | disabled | `1` enables writes and task memory. |
